@@ -1,0 +1,87 @@
+# ============================================
+# vor-builder — .gitignore
+# ============================================
+
+# --- Виртуальное окружение ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# --- Тесты и покрытие ---
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# --- IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# --- Секреты ---
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# --- База данных ---
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# --- Логи ---
+logs/
+*.log
+
+# --- Excel (входные/выходные данные) ---
+data/input/*.xlsx
+data/input/*.xls
+data/output/*.xlsx
+data/output/*.xls
+
+# --- Документы (кроме docs/context/ и docs/feedback/) ---
+docs/*
+!docs/context/
+!docs/context/**
+!docs/feedback/
+!docs/feedback/**
+
+# --- HANDOFF (временный файл для передачи между сессиями) ---
+HANDOFF.md
+
+# --- Временные файлы ---
+*.tmp
+*.bak
+*.swp
+COMMIT_MSG.txt
