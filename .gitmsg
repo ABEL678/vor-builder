@@ -1,0 +1,1 @@
+feat: add Pydantic models (SpecItem, WorkItem, ValidationError)
