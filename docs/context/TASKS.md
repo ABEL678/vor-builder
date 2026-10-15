@@ -115,13 +115,22 @@
       `normalize_homoglyphs`
 - [x] **1.6.** `vor/utils/dates.py` — работа с датами
 - [x] **1.7.** `vor/db.py` — SQLite (восстановлено: 22 CRUD-метода для 5 таблиц + 37 тестов)
-- [x] **1.8.** `vor/references/` — YAML-справочники (Часть 1: materials, diameters, units; Часть 2: blocks/ВК, templates/ВК, validators/ВК):
+- [x] **1.8.1.** `vor/references/` — YAML-справочники
+      (Часть 1: материалы, диаметры, единицы):
   - [x] `materials.yaml`
   - [x] `diameters.yaml`
   - [x] `units.yaml`
+
+- [x] **1.8.2.** `vor/references/` — YAML-справочники
+      (Часть 2: блоки, шаблоны, валидаторы ВК):
   - [x] `blocks/ВК.yaml`
   - [x] `templates/ВК.yaml`
   - [x] `validators/ВК.yaml`
+
+- [ ] **1.8.3.** `vor/references/loader.py` — модуль загрузки
+      YAML-справочников (кэш, поиск по key/alias).
+
+- [ ] **1.8.4.** `tests/test_references.py` — тесты загрузчика.
 - [ ] **1.9.** `vor/spec_parser.py` — парсер СО
 - [ ] **1.10.** `vor/normalizer.py` — нормализатор
 - [ ] **1.11.** `vor/classifier.py` — классификатор

@@ -208,25 +208,31 @@
 5. **1.5.** `vor/utils/text.py` — `clean_text`, `normalize`.
 6. **1.6.** `vor/utils/dates.py` — работа с датами.
 7. **1.7.** `vor/db.py` — SQLite.
-8. **1.8.** `vor/references/` — YAML-справочники:
+8. **1.8.1.** `vor/references/` — YAML-справочники
+      (Часть 1: материалы, диаметры, единицы):
    - [x] `materials.yaml`
    - [x] `diameters.yaml`
    - [x] `units.yaml`
-   - [ ] `blocks/ВК.yaml`
-   - [ ] `templates/ВК.yaml`
-   - [ ] `validators/ВК.yaml`
-9. **1.9.** `vor/spec_parser.py` — парсер СО.
-10. **1.10.** `vor/normalizer.py` — нормализатор.
-11. **1.11.** `vor/classifier.py` — классификатор.
-12. **1.12.** `vor/grouper.py` — группировщик.
-13. **1.13.** `vor/name_generator/base.py` — интерфейс.
-14. **1.14.** `vor/name_generator/template.py` — шаблоны.
-15. **1.15.** `vor/validator.py` — валидатор.
-16. **1.16.** `vor/enricher.py` — обогатитель.
-17. **1.17.** `vor/excel_builder.py` — сборщик Excel.
-18. **1.18.** `vor/pipeline.py` — оркестратор.
-19. **1.19.** `main.py` — CLI.
-20. **1.20.** Тесты.
+9. **1.8.2.** `vor/references/` — YAML-справочники
+      (Часть 2: блоки, шаблоны, валидаторы ВК):
+   - [x] `blocks/ВК.yaml`
+   - [x] `templates/ВК.yaml`
+   - [x] `validators/ВК.yaml`
+10. **1.8.3.** `vor/references/loader.py` — модуль загрузки
+       YAML-справочников (кэш, поиск по key/alias).
+11. **1.8.4.** `tests/test_references.py` — тесты загрузчика.
+12. **1.9.** `vor/spec_parser.py` — парсер СО.
+13. **1.10.** `vor/normalizer.py` — нормализатор.
+14. **1.11.** `vor/classifier.py` — классификатор.
+15. **1.12.** `vor/grouper.py` — группировщик.
+16. **1.13.** `vor/name_generator/base.py` — интерфейс.
+17. **1.14.** `vor/name_generator/template.py` — шаблоны.
+18. **1.15.** `vor/validator.py` — валидатор.
+19. **1.16.** `vor/enricher.py` — обогатитель.
+20. **1.17.** `vor/excel_builder.py` — сборщик Excel.
+21. **1.18.** `vor/pipeline.py` — оркестратор.
+22. **1.19.** `main.py` — CLI.
+23. **1.20.** Тесты.
 
 Полный список — в `docs/context/TASKS.md`, раздел 3.
 
