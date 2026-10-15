@@ -7,7 +7,7 @@
 **Версия:** 1.0
 **Дата:** 15.10.2026
 **Текущий этап:** Этап 1 — Ядро без LLM
-**Текущая сессия:** 1.7.2 (SQLite, часть 2)
+**Текущая сессия:** 1.8.1 (YAML-справочники: materials, diameters, units)
 
 ---
 
@@ -19,7 +19,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 1: Ядро без LLM                           │
-    │  █████████░░░░░░░░░░░░░░   40%                  │
+    │  ██████████░░░░░░░░░░░░░░   42%                  │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 2: UI на NiceGUI                          │
@@ -115,10 +115,10 @@
       `normalize_homoglyphs`
 - [x] **1.6.** `vor/utils/dates.py` — работа с датами
 - [x] **1.7.** `vor/db.py` — работа с SQLite (полностью)
-- [ ] **1.8.** `vor/references/` — YAML-справочники:
-  - [ ] `materials.yaml`
-  - [ ] `diameters.yaml`
-  - [ ] `units.yaml`
+- [ ] **1.8.** `vor/references/` — YAML-справочники (Часть 1: materials, diameters, units):
+  - [x] `materials.yaml`
+  - [x] `diameters.yaml`
+  - [x] `units.yaml`
   - [ ] `blocks/ВК.yaml`
   - [ ] `templates/ВК.yaml`
   - [ ] `validators/ВК.yaml`
@@ -319,6 +319,7 @@
 | 15.10.2026 | 1.6 | Создан vor/utils/dates.py (5 функций), tests/test_dates.py (27 тестов) |
 | 15.10.2026 | 1.7.1 | Создан vor/db.py (Часть 1: DDL, specifications), tests/test_db.py (15 тестов) |
 | 15.10.2026 | 1.7.2 | Дополнен vor/db.py (Часть 2: vor_documents, vor_traceability, vor_feedback, references_, llm_cache), tests/test_db.py (итого 50 тестов) |
+| 15.10.2026 | 1.8.1 | Создан пакет vor/references/, справочники materials.yaml (6 материалов), diameters.yaml (11 DN), units.yaml (7 единиц) |
 
 ---
 
