@@ -85,3 +85,4 @@ HANDOFF.md
 *.bak
 *.swp
 COMMIT_MSG.txt
+.gitmsg*
