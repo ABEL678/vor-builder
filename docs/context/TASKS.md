@@ -115,13 +115,13 @@
       `normalize_homoglyphs`
 - [x] **1.6.** `vor/utils/dates.py` — работа с датами
 - [x] **1.7.** `vor/db.py` — SQLite (восстановлено: 22 CRUD-метода для 5 таблиц + 37 тестов)
-- [ ] **1.8.** `vor/references/` — YAML-справочники (Часть 1: materials, diameters, units):
+- [x] **1.8.** `vor/references/` — YAML-справочники (Часть 1: materials, diameters, units; Часть 2: blocks/ВК, templates/ВК, validators/ВК):
   - [x] `materials.yaml`
   - [x] `diameters.yaml`
   - [x] `units.yaml`
-  - [ ] `blocks/ВК.yaml`
-  - [ ] `templates/ВК.yaml`
-  - [ ] `validators/ВК.yaml`
+  - [x] `blocks/ВК.yaml`
+  - [x] `templates/ВК.yaml`
+  - [x] `validators/ВК.yaml`
 - [ ] **1.9.** `vor/spec_parser.py` — парсер СО
 - [ ] **1.10.** `vor/normalizer.py` — нормализатор
 - [ ] **1.11.** `vor/classifier.py` — классификатор
@@ -321,7 +321,8 @@
 | 15.10.2026 | 1.7.2 | Дополнен vor/db.py (Часть 2: vor_documents, vor_traceability, vor_feedback, references_, llm_cache), tests/test_db.py (итого 45–50 тестов) ⚠️ коммит не сделан, код потерян, восстановлено в 1.7.2-fix |
 | 15.10.2026 | 1.8.1-пост-мортем | Обнаружена потеря коммита 1.7.2. Починены .gitignore и AGENTS.md.
 | 15.10.2026 | 1.7.2-fix | Восстановлены 22 CRUD-метода (5 таблиц) + 37 тестов (итого 52). Зафиксированы .gitignore и AGENTS.md.
-| 15.10.2026 | 1.8.1 | Создан пакет vor/references/, справочники materials.yaml (6 материалов), diameters.yaml (11 DN), units.yaml (7 единиц) |
+| 15.10.2026 | 1.8.1 | Создан пакет vor/references/, справочники materials.yaml (6 материалов), diameters.yaml (11 DN), units.yaml (7 единиц).
+| 15.10.2026 | 1.8.2 | Созданы blocks/ВК.yaml (6 блоков), templates/ВК.yaml (6 шаблонов), validators/ВК.yaml (9 правил). Учтены замечания заказчика №1-9.
 
 ---
 

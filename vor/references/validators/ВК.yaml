@@ -1,0 +1,60 @@
+# Правила валидации для дисциплины ВК.
+# Используется валидатором при генерации ВОР.
+
+rules:
+  - id: GEN-001
+    severity: critical
+    check: must_contain_any
+    params:
+      words:
+        - "Монтаж"
+        - "Установка"
+    message: "Наименование должно содержать «Монтаж» или «Установка»"
+
+  - id: GEN-002
+    severity: critical
+    check: block_not_empty
+    message: "Блок не может быть пустым"
+
+  - id: GEN-003
+    severity: warning
+    check: material_present
+    message: "В наименовании не указан материал"
+
+  - id: GEN-004
+    severity: warning
+    check: diameter_present
+    message: "В наименовании не указан диаметр"
+
+  - id: GEN-005
+    severity: critical
+    check: quantity_positive
+    message: "Количество должно быть > 0"
+
+  - id: INS-001
+    severity: critical
+    check: insulation_separate_line
+    params:
+      block_pattern: "Тепловая изоляция"
+    message: "Изоляция должна быть отдельной строкой"
+
+  - id: VAL-001
+    severity: critical
+    check: block_is_valves
+    params:
+      forbidden_blocks:
+        - "Трубопроводная арматура"
+    message: "Блок должен быть «Арматура и КИП», не «Трубопроводная арматура»"
+
+  - id: VAL-002
+    severity: critical
+    check: no_water_meter_block
+    params:
+      forbidden_blocks:
+        - "Водомерные узлы"
+    message: "Блок «Водомерные узлы» исключён"
+
+  - id: ORD-001
+    severity: critical
+    check: order_preserved
+    message: "Порядок позиций ВОР должен соответствовать СО"

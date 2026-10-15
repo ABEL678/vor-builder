@@ -1,0 +1,72 @@
+# Jinja2-шаблоны наименований для дисциплины ВК.
+# Используется генератором наименований.
+
+templates:
+  - id: pipe_montage
+    pattern: "Монтаж трубопровода из {{ material }} {{ material_decl }} ⌀{{ dn }}"
+    conditions:
+      block: "Трубопроводы"
+      type_mark_contains:
+        - "труба"
+        - "трубопровод"
+    required_words:
+      - "Монтаж"
+
+  - id: valve_install
+    pattern: "Установка {{ item_name_decl }}"
+    conditions:
+      block: "Арматура и КИП"
+      type_mark_contains:
+        - "кран"
+        - "задвижка"
+        - "клапан"
+    required_words:
+      - "Установка"
+
+  - id: fitting_montage
+    pattern: "Монтаж {{ item_name_decl }}"
+    conditions:
+      block: "Фитинги и соединители"
+      type_mark_contains:
+        - "фитинг"
+        - "отвод"
+        - "переход"
+    required_words:
+      - "Монтаж"
+
+  - id: insulation
+    pattern: "Монтаж тепловой изоляции трубопроводов из {{ material }} ⌀{{ dn }}"
+    conditions:
+      block: "Тепловая изоляция трубопроводов"
+      type_mark_contains:
+        - "изол"
+        - "тепло"
+        - "камин"
+        - "скорлуп"
+        - "вата"
+    required_words:
+      - "Монтаж"
+
+  - id: support
+    pattern: "Монтаж крепления {{ support_type }}"
+    conditions:
+      block: "Крепёж и подвески"
+      type_mark_contains:
+        - "креп"
+        - "подвеск"
+        - "хомут"
+        - "кронштейн"
+    required_words:
+      - "Монтаж"
+
+  - id: equipment_install
+    pattern: "Установка {{ item_name_decl }}"
+    conditions:
+      block: "Оборудование"
+      type_mark_contains:
+        - "насос"
+        - "теплообменник"
+        - "фильтр"
+        - "резервуар"
+    required_words:
+      - "Установка"
