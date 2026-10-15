@@ -96,9 +96,11 @@ CREATE TABLE IF NOT EXISTS references_ (
     key TEXT NOT NULL,
     value TEXT NOT NULL,
     aliases JSON,
-    priority INTEGER DEFAULT 0,
-    UNIQUE(ref_type, discipline, key)
+    priority INTEGER DEFAULT 0
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_refs_unique
+    ON references_(ref_type, COALESCE(discipline, ''), key);
 
 -- Кэш LLM
 CREATE TABLE IF NOT EXISTS llm_cache (
@@ -345,6 +347,610 @@ class Database:
         )
         self._conn.commit()
         return cursor.rowcount > 0
+
+    # ========================================
+    # VOR_DOCUMENTS
+    # ========================================
+
+    def save_vor(
+        self,
+        spec_id: int,
+        vor_code: str = "",
+        revision: str = "",
+        revision_date: date | None = None,
+        output_file: str = "",
+        generator_version: str = "",
+        metrics: dict[str, Any] | None = None,
+        status: str = "draft",
+    ) -> int:
+        """Сохранить ведомость ВОР.
+
+        Args:
+            spec_id: ID спецификации.
+            vor_code: Шифр ВОР.
+            revision: Ревизия.
+            revision_date: Дата ревизии.
+            output_file: Путь к сгенерированному xlsx.
+            generator_version: Версия генератора.
+            metrics: Метрики генерации.
+            status: Статус (draft / approved / sent).
+
+        Returns:
+            ID записи в БД.
+        """
+        metrics_json = (
+            json.dumps(metrics, ensure_ascii=False) if metrics is not None else None
+        )
+        revision_date_str = (
+            revision_date.isoformat()
+            if isinstance(revision_date, date)
+            else str(revision_date) if revision_date else None
+        )
+
+        cursor = self._conn.execute(
+            """
+            INSERT INTO vor_documents
+                (spec_id, vor_code, revision, revision_date,
+                 output_file, generator_version, metrics, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                spec_id,
+                vor_code,
+                revision,
+                revision_date_str,
+                output_file,
+                generator_version,
+                metrics_json,
+                status,
+            ),
+        )
+        self._conn.commit()
+        return cursor.lastrowid
+
+    def get_vor(self, vor_id: int) -> dict[str, Any] | None:
+        """Получить ВОР по ID.
+
+        Args:
+            vor_id: ID записи.
+
+        Returns:
+            Словарь с данными или None.
+        """
+        row = self._conn.execute(
+            "SELECT * FROM vor_documents WHERE id = ?",
+            (vor_id,),
+        ).fetchone()
+        return self._row_to_dict(row) if row else None
+
+    def list_vor_by_spec(self, spec_id: int) -> list[dict[str, Any]]:
+        """Список ВОР по спецификации.
+
+        Args:
+            spec_id: ID спецификации.
+
+        Returns:
+            Список словарей.
+        """
+        rows = self._conn.execute(
+            """
+            SELECT * FROM vor_documents
+            WHERE spec_id = ?
+            ORDER BY created_at DESC
+            """,
+            (spec_id,),
+        ).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
+    def update_vor_status(self, vor_id: int, status: str) -> bool:
+        """Обновить статус ВОР.
+
+        Args:
+            vor_id: ID ВОР.
+            status: Новый статус (draft / approved / sent).
+
+        Returns:
+            True, если обновлено.
+        """
+        cursor = self._conn.execute(
+            """
+            UPDATE vor_documents
+            SET status = ?
+            WHERE id = ?
+            """,
+            (status, vor_id),
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    def delete_vor(self, vor_id: int) -> bool:
+        """Удалить ВОР по ID.
+
+        Args:
+            vor_id: ID ВОР.
+
+        Returns:
+            True, если удалено.
+        """
+        cursor = self._conn.execute(
+            "DELETE FROM vor_documents WHERE id = ?",
+            (vor_id,),
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    # ========================================
+    # VOR_TRACEABILITY
+    # ========================================
+
+    def save_traceability(self, vor_id: int, vor_row: int, spec_row_id: int) -> int:
+        """Сохранить запись прослеживаемости.
+
+        Args:
+            vor_id: ID ВОР.
+            vor_row: Номер строки в итоговом xlsx.
+            spec_row_id: row_id из parsed_data.
+
+        Returns:
+            ID записи.
+        """
+        cursor = self._conn.execute(
+            """
+            INSERT INTO vor_traceability (vor_id, vor_row, spec_row_id)
+            VALUES (?, ?, ?)
+            """,
+            (vor_id, vor_row, spec_row_id),
+        )
+        self._conn.commit()
+        return cursor.lastrowid
+
+    def save_traceability_batch(
+        self,
+        vor_id: int,
+        rows: list[tuple[int, int]],
+    ) -> int:
+        """Пакетно сохранить записи прослеживаемости.
+
+        Args:
+            vor_id: ID ВОР.
+            rows: Список кортежей (vor_row, spec_row_id).
+
+        Returns:
+            Количество вставленных записей.
+        """
+        if not rows:
+            return 0
+        values = [(vor_id, vor_row, spec_row_id) for vor_row, spec_row_id in rows]
+        cursor = self._conn.executemany(
+            """
+            INSERT INTO vor_traceability (vor_id, vor_row, spec_row_id)
+            VALUES (?, ?, ?)
+            """,
+            values,
+        )
+        self._conn.commit()
+        return cursor.rowcount
+
+    def get_traceability(self, vor_id: int) -> list[dict[str, Any]]:
+        """Получить записи прослеживаемости по ID ВОР.
+
+        Args:
+            vor_id: ID ВОР.
+
+        Returns:
+            Список словарей.
+        """
+        rows = self._conn.execute(
+            """
+            SELECT * FROM vor_traceability
+            WHERE vor_id = ?
+            ORDER BY vor_row
+            """,
+            (vor_id,),
+        ).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
+    def get_spec_row_ids_for_vor_row(self, vor_id: int, vor_row: int) -> list[int]:
+        """Получить spec_row_ids для строки ВОР.
+
+        Args:
+            vor_id: ID ВОР.
+            vor_row: Номер строки в итоговом xlsx.
+
+        Returns:
+            Список spec_row_id.
+        """
+        rows = self._conn.execute(
+            """
+            SELECT spec_row_id FROM vor_traceability
+            WHERE vor_id = ? AND vor_row = ?
+            """,
+            (vor_id, vor_row),
+        ).fetchall()
+        return [r["spec_row_id"] for r in rows]
+
+    # ========================================
+    # VOR_FEEDBACK
+    # ========================================
+
+    def save_feedback(
+        self,
+        vor_id: int,
+        issue_text: str,
+        severity: str = "",
+        affected_rows: list[int] | None = None,
+        fix_description: str = "",
+        status: str = "open",
+    ) -> int:
+        """Сохранить замечание к ВОР.
+
+        Args:
+            vor_id: ID ВОР.
+            issue_text: Текст замечания.
+            severity: severity (critical / warning / info).
+            affected_rows: Строки, к которым относится.
+            fix_description: Описание исправления.
+            status: Статус (open / fixed / rejected).
+
+        Returns:
+            ID записи.
+        """
+        affected_json = (
+            json.dumps(affected_rows, ensure_ascii=False)
+            if affected_rows is not None
+            else None
+        )
+
+        cursor = self._conn.execute(
+            """
+            INSERT INTO vor_feedback
+                (vor_id, issue_text, severity, affected_rows,
+                 fix_description, status)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                vor_id,
+                issue_text,
+                severity,
+                affected_json,
+                fix_description,
+                status,
+            ),
+        )
+        self._conn.commit()
+        return cursor.lastrowid
+
+    def get_feedback(self, feedback_id: int) -> dict[str, Any] | None:
+        """Получить замечание по ID.
+
+        Args:
+            feedback_id: ID замечания.
+
+        Returns:
+            Словарь с данными или None.
+        """
+        row = self._conn.execute(
+            "SELECT * FROM vor_feedback WHERE id = ?",
+            (feedback_id,),
+        ).fetchone()
+        return self._row_to_dict(row) if row else None
+
+    def list_feedback(
+        self,
+        vor_id: int | None = None,
+        status: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Список замечаний с фильтрацией.
+
+        Args:
+            vor_id: Фильтр по ID ВОР.
+            status: Фильтр по статусу (open / fixed / rejected).
+
+        Returns:
+            Список словарей.
+        """
+        conditions: list[str] = []
+        params: list[Any] = []
+
+        if vor_id is not None:
+            conditions.append("vor_id = ?")
+            params.append(vor_id)
+        if status is not None:
+            conditions.append("status = ?")
+            params.append(status)
+
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        query = f"SELECT * FROM vor_feedback{where} ORDER BY created_at DESC"
+
+        rows = self._conn.execute(query, params).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
+    def mark_feedback_fixed(
+        self, feedback_id: int, fixed_at: date | None = None
+    ) -> bool:
+        """Отметить замечание исправленным.
+
+        Args:
+            feedback_id: ID замечания.
+            fixed_at: Дата исправления.
+
+        Returns:
+            True, если обновлено.
+        """
+        fixed_at_str = (
+            fixed_at.isoformat()
+            if isinstance(fixed_at, date)
+            else str(fixed_at) if fixed_at else None
+        )
+        cursor = self._conn.execute(
+            """
+            UPDATE vor_feedback
+            SET status = 'fixed', fixed_at = ?
+            WHERE id = ?
+            """,
+            (fixed_at_str, feedback_id),
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    def delete_feedback(self, feedback_id: int) -> bool:
+        """Удалить замечание по ID.
+
+        Args:
+            feedback_id: ID замечания.
+
+        Returns:
+            True, если удалено.
+        """
+        cursor = self._conn.execute(
+            "DELETE FROM vor_feedback WHERE id = ?",
+            (feedback_id,),
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    # ========================================
+    # REFERENCES_
+    # ========================================
+
+    def save_reference(
+        self,
+        ref_type: str,
+        key: str,
+        value: str,
+        discipline: str | None = None,
+        aliases: list[str] | None = None,
+        priority: int = 0,
+    ) -> int:
+        """Сохранить справочную запись.
+
+        Args:
+            ref_type: Тип (material / diameter / block / template).
+            key: Ключ.
+            value: Значение.
+            discipline: Дисциплина (NULL = общий).
+            aliases: Альтернативные написания.
+            priority: Приоритет.
+
+        Returns:
+            ID записи.
+        """
+        aliases_json = (
+            json.dumps(aliases, ensure_ascii=False) if aliases is not None else None
+        )
+
+        # Проверяем существование записи
+        existing = self._conn.execute(
+            """
+            SELECT id FROM references_
+            WHERE ref_type = ? AND key = ?
+              AND COALESCE(discipline, '') = COALESCE(?, '')
+            """,
+            (ref_type, key, discipline),
+        ).fetchone()
+
+        if existing:
+            # Обновляем существующую
+            self._conn.execute(
+                """
+                UPDATE references_
+                SET value = ?, aliases = ?, priority = ?
+                WHERE id = ?
+                """,
+                (value, aliases_json, priority, existing["id"]),
+            )
+            self._conn.commit()
+            return existing["id"]
+
+        # Вставляем новую
+        cursor = self._conn.execute(
+            """
+            INSERT INTO references_
+                (ref_type, discipline, key, value, aliases, priority)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (ref_type, discipline, key, value, aliases_json, priority),
+        )
+        self._conn.commit()
+        return cursor.lastrowid
+
+    def get_reference(
+        self,
+        ref_type: str,
+        key: str,
+        discipline: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Получить справочную запись.
+
+        Args:
+            ref_type: Тип.
+            key: Ключ.
+            discipline: Дисциплина.
+
+        Returns:
+            Словарь с данными или None.
+        """
+        row = self._conn.execute(
+            """
+            SELECT * FROM references_
+            WHERE ref_type = ? AND key = ?
+              AND COALESCE(discipline, '') = COALESCE(?, '')
+            """,
+            (ref_type, key, discipline),
+        ).fetchone()
+        return self._row_to_dict(row) if row else None
+
+    def list_references(
+        self,
+        ref_type: str | None = None,
+        discipline: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Список справочных записей с фильтрацией.
+
+        Args:
+            ref_type: Фильтр по типу.
+            discipline: Фильтр по дисциплине.
+
+        Returns:
+            Список словарей.
+        """
+        conditions: list[str] = []
+        params: list[Any] = []
+
+        if ref_type is not None:
+            conditions.append("ref_type = ?")
+            params.append(ref_type)
+        if discipline is not None:
+            conditions.append("COALESCE(discipline, '') = ?")
+            params.append(discipline)
+
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        query = f"SELECT * FROM references_{where} ORDER BY priority DESC"
+
+        rows = self._conn.execute(query, params).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
+    def clear_references(
+        self,
+        ref_type: str | None = None,
+        discipline: str | None = None,
+    ) -> int:
+        """Очистить справочные записи.
+
+        Args:
+            ref_type: Фильтр по типу.
+            discipline: Фильтр по дисциплине.
+
+        Returns:
+            Количество удалённых записей.
+        """
+        conditions: list[str] = []
+        params: list[Any] = []
+
+        if ref_type is not None:
+            conditions.append("ref_type = ?")
+            params.append(ref_type)
+        if discipline is not None:
+            conditions.append("COALESCE(discipline, '') = ?")
+            params.append(discipline)
+
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        query = f"DELETE FROM references_{where}"
+
+        cursor = self._conn.execute(query, params)
+        self._conn.commit()
+        return cursor.rowcount
+
+    # ========================================
+    # LLM_CACHE
+    # ========================================
+
+    def get_llm_cache(self, input_hash: str) -> dict[str, Any] | None:
+        """Получить запись кэша LLM.
+
+        Args:
+            input_hash: SHA-256 от входа.
+
+        Returns:
+            Словарь с данными или None.
+        """
+        row = self._conn.execute(
+            "SELECT * FROM llm_cache WHERE input_hash = ?",
+            (input_hash,),
+        ).fetchone()
+        return self._row_to_dict(row) if row else None
+
+    def save_llm_cache(
+        self,
+        input_hash: str,
+        input_text: str = "",
+        output_text: str = "",
+        model: str = "",
+    ) -> int:
+        """Сохранить запись в кэш LLM.
+
+        Args:
+            input_hash: SHA-256 от входа.
+            input_text: Промпт.
+            output_text: Ответ LLM.
+            model: Модель.
+
+        Returns:
+            ID записи.
+        """
+        cursor = self._conn.execute(
+            """
+            INSERT OR REPLACE INTO llm_cache
+                (input_hash, input_text, output_text, model)
+            VALUES (?, ?, ?, ?)
+            """,
+            (input_hash, input_text, output_text, model),
+        )
+        self._conn.commit()
+        return cursor.lastrowid
+
+    def clear_llm_cache(self, older_than_days: int | None = None) -> int:
+        """Очистить кэш LLM.
+
+        Args:
+            older_than_days: Если None — очистить всё.
+                Если число — только старше N дней.
+
+        Returns:
+            Количество удалённых записей.
+        """
+        if older_than_days is not None:
+            cutoff = "created_at < datetime('now', '-' || ? || ' days')"
+            cursor = self._conn.execute(
+                f"DELETE FROM llm_cache WHERE {cutoff}",
+                (older_than_days,),
+            )
+        else:
+            cursor = self._conn.execute("DELETE FROM llm_cache")
+        self._conn.commit()
+        return cursor.rowcount
+
+    def get_llm_cache_stats(self) -> dict[str, int | str | None]:
+        """Статистика кэша LLM.
+
+        Returns:
+            dict с ключами:
+            - count: int — число записей
+            - oldest_created_at: str | None
+            - newest_created_at: str | None
+        """
+        row = self._conn.execute("""
+            SELECT
+                COUNT(*) as count,
+                MIN(created_at) as oldest_created_at,
+                MAX(created_at) as newest_created_at
+            FROM llm_cache
+            """).fetchone()
+        return {
+            "count": row["count"],
+            "oldest_created_at": row["oldest_created_at"],
+            "newest_created_at": row["newest_created_at"],
+        }
 
     # ========================================
     # УТИЛИТЫ

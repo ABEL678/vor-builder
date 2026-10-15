@@ -77,9 +77,6 @@ docs/*
 !docs/feedback/
 !docs/feedback/**
 
-# --- HANDOFF (временный файл для передачи между сессиями) ---
-HANDOFF.md
-
 # --- Временные файлы ---
 *.tmp
 *.bak
