@@ -7,7 +7,7 @@
 **Версия:** 1.0
 **Дата:** 15.10.2026
 **Текущий этап:** Этап 1 — Ядро без LLM
-**Текущая сессия:** 1.8.2 (blocks/ВК.yaml, templates/ВК.yaml, validators/ВК.yaml)
+**Текущая сессия:** 1.13 (name_generator/base.py, интерфейс)
 
 ---
 
@@ -19,7 +19,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 1: Ядро без LLM                           │
-    │  ████████████████░░░░░░░   52%                  │
+    │  █████████████████░░░░░░   64%                  │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 2: UI на NiceGUI                          │
@@ -157,7 +157,9 @@
       - Поглощение изоляции в трубы (has_insulation=True).
       - Окожушка — отдельная WorkItem.
       - has_insulation: bool в WorkItem.
-- [ ] **1.13.** `vor/name_generator/base.py` — интерфейс
+- [x] **1.13.** `vor/name_generator/base.py` — интерфейс
+      `NameGenerator(ABC)` с `generate(work_item: WorkItem) -> str`
+      и `version() -> str`.
 - [ ] **1.14.** `vor/name_generator/template.py` — генератор
       шаблонов
 - [ ] **1.15.** `vor/validator.py` — валидатор
@@ -359,6 +361,7 @@
 | 20.10.2026 | 1.10 | Создан normalizer.py (нормализатор) + tests/test_normalizer.py (11 тестов). clean_text, find_unit, find_material, find_diameter. SpecItem: добавлены material, diameter. Исправлен loader.py (find_unit: сортировка по длине). |
 | 20.10.2026 | 1.11 | Создан classifier.py (классификатор) + tests/test_classifier.py (14 тестов). classify_items: определение блока по patterns. SpecItem: добавлено block: str | None. |
 | 20.10.2026 | 1.12 | Создан grouper.py (группировщик) + tests/test_grouper.py (13 тестов). group_items: группировка по ключу, 7% для труб, поглощение изоляции, has_insulation в WorkItem. |
+| 20.10.2026 | 1.13 | Создан name_generator/base.py (ABC NameGenerator) + tests/test_name_generator.py (3 теста). Интерфейс: generate(work_item: WorkItem) -> str, version() -> str. Обновлён ARCHITECTURE.md (раздел 4). |
 
 ---
 

@@ -5,7 +5,7 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 20.10.2026
-**Сессия:** 1.12 (grouper.py)
+**Сессия:** 1.13 (name_generator/base.py)
 **Статус:** завершена
 
 ---
@@ -63,7 +63,7 @@
 - ClassificationError при отсутствии файла блоков.
 - Порядок YAML от общего к специфичному.
 
-**Этап 1, сессия 1.11 закрыта.
+**Этап 1, сессия 1.11 закрыта.**
 
 **Сессия 1.12** (20.10.2026, grouper.py):
 
@@ -71,16 +71,29 @@
   - `group_items` — публичная функция группировки.
   - `_group_key` — ключ группировки (type_mark.lower()).
   - `_absorb_insulation` — поглощение изоляции в трубы.
-  - `_is_duct_cover` — проверка на окошушку.
+  - `_is_duct_cover` — проверка на окожушку.
   - `_create_work_item` — создание WorkItem из группы.
   - `_determine_work_type` — маппинг блока на тип работ.
 - Создан `tests/test_grouper.py` — 13 тестов.
 - Обновлён `vor/models.py`: добавлено `has_insulation: bool` в WorkItem.
 - Обновлён `vor/models.py`: work_name разрешён пустым (min_length убран).
 - Коэффициент 7% только для труб/воздуховодов.
-- Окошушка — отдельная WorkItem.
+- Окожушка — отдельная WorkItem.
 
-**Этап 1, сессия 1.12 закрыта.
+**Этап 1, сессия 1.12 закрыта.**
+
+**Сессия 1.13** (20.10.2026, name_generator/base.py):
+
+- Создан `vor/name_generator/base.py`:
+  - ABC `NameGenerator`.
+  - `@abstractmethod generate(self, work_item: WorkItem) -> str`.
+  - `@abstractmethod version(self) -> str`.
+- Обновлён `vor/name_generator/__init__.py` — экспорт `NameGenerator`.
+- Создан `tests/test_name_generator.py` — 3 теста.
+- Обновлён `docs/context/ARCHITECTURE.md` (раздел 4: `generate(self, work_item: WorkItem) -> str`).
+- Обновлён `docs/context/TASKS.md` (1.13 → [x], прогресс 60% → 64%).
+
+**Этап 1, сессия 1.13 закрыта.**
 
 ---
 
@@ -88,9 +101,9 @@
 
 **Этап 1. Ядро без LLM** (срок: 6–8 дней).
 
-Прогресс: этап 0 — 100%, этап 1 — 60%.
+Прогресс: этап 0 — 100%, этап 1 — 64%.
 
-**Следующая сессия:** 1.13 — name_generator/base.py (интерфейс).
+**Следующая сессия:** 1.14 — name_generator/template.py (TemplateGenerator).
 
 ---
 
@@ -106,9 +119,9 @@
 8. [x] **1.8.1–1.8.4.** `vor/references/` (YAML-справочники + loader + тесты).
 9. [x] **1.9.** `vor/spec_parser.py` — парсер СО (18 тестов).
 10. [x] **1.10.** `vor/normalizer.py` — нормализатор (11 тестов).
-11. [ ] **1.11.** `vor/classifier.py` — классификатор.
-12. [ ] **1.12.** `vor/grouper.py` — группировщик.
-13. [ ] **1.13.** `vor/name_generator/base.py` — интерфейс.
+11. [x] **1.11.** `vor/classifier.py` — классификатор.
+12. [x] **1.12.** `vor/grouper.py` — группировщик.
+13. [x] **1.13.** `vor/name_generator/base.py` — интерфейс.
 14. [ ] **1.14.** `vor/name_generator/template.py` — генератор шаблонов.
 15. [ ] **1.15.** `vor/validator.py` — валидатор.
 16. [ ] **1.16.** `vor/enricher.py` — обогатитель (ПНР, комплексные).

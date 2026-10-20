@@ -1,3 +1,9 @@
+"""Генераторы наименований ВОР.
+
+Пакет содержит абстрактный базовый класс NameGenerator и
+конкретные реализации (TemplateGenerator, HybridGenerator и др.).
 """
-Пакет vor-builder.
-"""
+
+from vor.name_generator.base import NameGenerator
+
+__all__ = ["NameGenerator"]

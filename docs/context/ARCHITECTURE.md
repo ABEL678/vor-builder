@@ -206,13 +206,11 @@
 
     # vor/name_generator/base.py
     from abc import ABC, abstractmethod
-    from vor.models import SpecItem
+    from vor.models import WorkItem
 
     class NameGenerator(ABC):
         @abstractmethod
-        def generate(
-            self, item: SpecItem, discipline: str, block: str
-        ) -> str:
+        def generate(self, work_item: WorkItem) -> str:
             ...
 
         @abstractmethod
