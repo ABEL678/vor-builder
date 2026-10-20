@@ -3,7 +3,6 @@
 Проверяют загрузку YAML, кэширование, поиск и обработку ошибок.
 """
 
-
 import pytest
 
 from vor.references import loader
@@ -88,6 +87,11 @@ class TestFind:
     def test_find_material_not_found(self):
         result = loader.find_material("nonexistent")
         assert result is None
+
+    def test_find_material_galvanized(self):
+        """Регрессия: 'оцинков.' → 'оцинкованная сталь'."""
+        result = loader.find_material("оцинков.")
+        assert result == "оцинкованная сталь"
 
     def test_find_diameter_by_alias(self):
         result = loader.find_diameter("⌀20")

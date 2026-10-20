@@ -215,6 +215,9 @@ class TestNormalizeItems:
 
         # Вторая позиция
         assert result[1].section == "ОВ1.5"
+        assert (
+            result[1].material == "оцинкованная сталь"
+        )  # find_material("оцинков.") → "оцинкованная сталь"
         assert result[1].diameter == 25
         assert result[1].unit == "шт."  # find_unit("шт") → "шт." (каноническая форма)
 
