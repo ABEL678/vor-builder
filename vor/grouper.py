@@ -1,0 +1,228 @@
+"""Группировщик позиций спецификации.
+
+Объединяет SpecItem в WorkItem (позиции ВОР) по ключу:
+(block, section, type_mark.lower(), material, diameter, unit).
+
+Применяет коэффициент запаса 7% только для труб и воздуховодов.
+Поглощает изоляцию в трубы (замечание №3 заказчика).
+
+Поток:
+    spec_parser -> normalizer -> classifier -> grouper -> name_generator -> ...
+
+Пример:
+    from vor.grouper import group_items
+
+    work_items = group_items(classified_items, "ВК")
+"""
+
+from collections import defaultdict
+
+from loguru import logger
+
+from vor.models import Discipline, SpecItem, WorkItem, WorkType
+
+# Коэффициент запаса для группировки (только для труб/воздуховодов)
+QUANTITY_COEFF = 1.07
+
+# Блоки, к которым применяется коэффициент 7%
+_QUANTITY_COEFF_BLOCKS = ("Трубопроводы", "Воздуховоды")
+
+# Маппинг блока на тип работ
+_BLOCK_TO_WORK_TYPE: dict[str, WorkType] = {
+    "Трубопроводы": WorkType.MONTAGE,
+    "Фитинги и соединители": WorkType.MONTAGE,
+    "Арматура и КИП": WorkType.INSTALLATION,
+    "Тепловая изоляция трубопроводов": WorkType.MONTAGE,
+    "Крепёж и подвески": WorkType.MONTAGE,
+    "Оборудование": WorkType.INSTALLATION,
+}
+
+# Подстроки для определения окожушки (не поглощается)
+_DUCT_COVER_PATTERNS = ("окожуш", "кожух")
+
+
+def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
+    """Группировать SpecItem в WorkItem.
+
+    Группирует по (block, section, type_mark.lower(), material, diameter, unit).
+    Применяет коэффициент 7% только для труб/воздуховодов.
+    Поглощает изоляцию в трубы (замечание №3 заказчика).
+
+    Args:
+        items: Список классифицированных SpecItem.
+        discipline: Код дисциплины (напр. "ВК").
+
+    Returns:
+        Список WorkItem (позиции ВОР), сохранён порядок по min row_id.
+    """
+    if not items:
+        logger.info("group_items: пустой список, пропуск")
+        return []
+
+    discipline_map = {d.value: d for d in Discipline}
+    disc_enum = discipline_map.get(discipline, Discipline.ВК)
+
+    logger.info("Группировка: {} позиций, дисциплина={}", len(items), discipline)
+
+    # 1. Группировка по ключу
+    groups: dict[tuple, list[SpecItem]] = defaultdict(list)
+    for item in items:
+        key = _group_key(item)
+        groups[key].append(item)
+
+    logger.info("Сгруппировано в {} групп", len(groups))
+
+    # 2. Поглощение изоляции в трубы
+    groups, has_insulation_keys = _absorb_insulation(groups)
+
+    # 3. Создание WorkItem из каждой группы
+    work_items: list[WorkItem] = []
+    for key, group_items_list in groups.items():
+        has_insulation = key in has_insulation_keys
+        work_item = _create_work_item(
+            group_items_list, disc_enum, key[0], key[5], has_insulation
+        )
+        work_items.append(work_item)
+
+    # 4. Сортировка по min row_id (сохранение порядка СО)
+    work_items.sort(key=lambda wi: min(wi.source_row_ids))
+
+    logger.info("Группировка завершена: {} WorkItem", len(work_items))
+
+    return work_items
+
+
+def _group_key(item: SpecItem) -> tuple:
+    """Сформировать ключ группировки.
+
+    Args:
+        item: SpecItem.
+
+    Returns:
+        Кортеж (block, section, type_mark_lower, material, diameter, unit).
+    """
+    return (
+        item.block or "",
+        item.section,
+        item.type_mark.lower(),
+        item.material,
+        item.diameter,
+        item.unit,
+    )
+
+
+def _absorb_insulation(
+    groups: dict[tuple, list[SpecItem]],
+) -> tuple[dict[tuple, list[SpecItem]], set[tuple]]:
+    """Поглотить изоляцию в трубы (замечание №3).
+
+    Если есть группа insulation и группа pipes для того же section:
+    - Пометить pipes как has_insulation.
+    - Удалить insulation из groups.
+    Исключение: если в type_mark есть "окожушка" — не поглощать.
+
+    Args:
+        groups: Словарь группировки {key: [SpecItem]}.
+
+    Returns:
+        Кортеж (обновлённый словарь групп, набор ключей с изоляцией).
+    """
+    insulation_group: tuple | None = None
+    pipes_group: tuple | None = None
+
+    for key, group_list in groups.items():
+        block = key[0]
+
+        if block == "Тепловая изоляция трубопроводов" and not _is_duct_cover(
+            group_list
+        ):
+            insulation_group = key
+
+        if block == "Трубопроводы":
+            pipes_group = key
+
+    has_insulation_keys: set[tuple] = set()
+
+    if insulation_group is not None and pipes_group is not None:
+        has_insulation_keys.add(pipes_group)
+
+        logger.info(
+            "Поглощение изоляции: has_insulation=True (section=%s)",
+            pipes_group[1],
+        )
+
+        del groups[insulation_group]
+
+    return groups, has_insulation_keys
+
+
+def _is_duct_cover(items: list[SpecItem]) -> bool:
+    """Проверить, является ли группа окожушкой.
+
+    Args:
+        items: Список SpecItem в группе.
+
+    Returns:
+        True если это окожушка (не поглощается).
+    """
+    for item in items:
+        text = f"{item.type_mark} {item.name}".lower()
+        for pattern in _DUCT_COVER_PATTERNS:
+            if pattern in text:
+                return True
+    return False
+
+
+def _create_work_item(
+    items: list[SpecItem],
+    discipline: Discipline,
+    block: str,
+    unit: str,
+    has_insulation: bool = False,
+) -> WorkItem:
+    """Создать WorkItem из группы SpecItem.
+
+    Args:
+        items: Список SpecItem в группе.
+        discipline: Дисциплина.
+        block: Блок ВОР.
+        unit: Единица измерения.
+        has_insulation: Изоляция в составе монтажа.
+
+    Returns:
+        Сформированный WorkItem.
+    """
+    source_row_ids = [item.row_id for item in items]
+    quantity = sum(item.quantity for item in items)
+
+    # 7% только для труб и воздуховодов
+    if block in _QUANTITY_COEFF_BLOCKS:
+        quantity *= QUANTITY_COEFF
+
+    work_type = _BLOCK_TO_WORK_TYPE.get(block, WorkType.MONTAGE)
+
+    return WorkItem(
+        source_row_ids=source_row_ids,
+        discipline=discipline,
+        block=block,
+        system=items[0].section,
+        work_name="",
+        unit=unit,
+        quantity=round(quantity, 2),
+        work_type=work_type,
+        is_pnr=False,
+        is_complex=False,
+        has_insulation=has_insulation,
+    )
+
+
+def _determine_work_type(block: str) -> WorkType:
+    """Определить тип работ по блоку.
+
+    Args:
+        block: Каноническое название блока.
+
+    Returns:
+        WorkType.
+    """
+    return _BLOCK_TO_WORK_TYPE.get(block, WorkType.MONTAGE)

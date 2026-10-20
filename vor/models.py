@@ -119,13 +119,16 @@ class WorkItem(BaseModel):
     discipline: Discipline = Field(..., description="Дисциплина")
     block: str = Field(..., min_length=1, description="Блок ВОР")
     system: str = Field(default="", description="Система")
-    work_name: str = Field(..., min_length=1, description="Наименование работы")
+    work_name: str = Field(..., description="Наименование работы (заполняется на 1.14)")
     unit: str = Field(..., min_length=1, description="Единица измерения")
     quantity: float = Field(..., ge=0, description="Количество")
     work_type: WorkType = Field(default=WorkType.MONTAGE, description="Тип работы")
     is_pnr: bool = Field(default=False, description="Строка ПНР")
     is_complex: bool = Field(
         default=False, description="Строка комплексного опробования"
+    )
+    has_insulation: bool = Field(
+        default=False, description="Изоляция в составе монтажа"
     )
 
 

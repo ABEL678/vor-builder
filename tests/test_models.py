@@ -195,16 +195,17 @@ class TestWorkItem:
                 quantity=10,
             )
 
-    def test_work_name_empty_fails(self):
-        with pytest.raises(PydanticValidationError):
-            WorkItem(
-                source_row_ids=[1],
-                discipline=Discipline.ВК,
-                block="Трубопроводы",
-                work_name="",
-                unit="м.п.",
-                quantity=10,
-            )
+    def test_work_name_empty_allowed(self):
+        """Пустой work_name допустим (заполняется на 1.14)."""
+        wi = WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            work_name="",
+            unit="м.п.",
+            quantity=10,
+        )
+        assert wi.work_name == ""
 
     def test_quantity_negative_fails(self):
         with pytest.raises(PydanticValidationError):

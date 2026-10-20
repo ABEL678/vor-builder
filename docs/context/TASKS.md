@@ -101,7 +101,7 @@
 
 **Цель:** генерация ВОР через CLI без UI.
 
-**Статус:** 56% (сессия 1.11 выполнена).
+**Статус:** 60% (сессия 1.12 выполнена).
 
 **Срок:** 6–8 дней.
 
@@ -151,7 +151,12 @@
       - block: str | None в SpecItem.
       - Первый совпавший по порядку YAML побеждает.
       - ClassificationError при отсутствии файла блоков.
-- [ ] **1.12.** `vor/grouper.py` — группировщик
+- [x] **1.12.** `vor/grouper.py` — группировщик (13 тестов).
+      - group_items: группировка по (block, section, type_mark.lower(), material, diameter, unit).
+      - Коэффициент 7% только для труб/воздуховодов.
+      - Поглощение изоляции в трубы (has_insulation=True).
+      - Окожушка — отдельная WorkItem.
+      - has_insulation: bool в WorkItem.
 - [ ] **1.13.** `vor/name_generator/base.py` — интерфейс
 - [ ] **1.14.** `vor/name_generator/template.py` — генератор
       шаблонов
@@ -353,6 +358,7 @@
 | 20.10.2026 | 1.9 | Создан spec_parser.py (парсер СО) + tests/test_spec_parser.py (18 тестов). Автоопределение колонок, merged cells, секции, отсев мусора. |
 | 20.10.2026 | 1.10 | Создан normalizer.py (нормализатор) + tests/test_normalizer.py (11 тестов). clean_text, find_unit, find_material, find_diameter. SpecItem: добавлены material, diameter. Исправлен loader.py (find_unit: сортировка по длине). |
 | 20.10.2026 | 1.11 | Создан classifier.py (классификатор) + tests/test_classifier.py (14 тестов). classify_items: определение блока по patterns. SpecItem: добавлено block: str | None. |
+| 20.10.2026 | 1.12 | Создан grouper.py (группировщик) + tests/test_grouper.py (13 тестов). group_items: группировка по ключу, 7% для труб, поглощение изоляции, has_insulation в WorkItem. |
 
 ---
 

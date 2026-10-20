@@ -1,0 +1,404 @@
+"""Тесты для группировщика (grouper.py).
+
+Проверяют объединение SpecItem в WorkItem:
+- Группировка по ключу (block, section, type_mark, material, diameter, unit).
+- Коэффициент 7% для труб, без коэффициента для арматуры.
+- Поглощение изоляции в трубы.
+- Окожушка не поглощается.
+- Сохранение порядка позиций.
+- Пустой список.
+"""
+
+import pytest
+
+from vor.grouper import (
+    QUANTITY_COEFF,
+    group_items,
+)
+from vor.models import SpecItem
+from vor.references.loader import clear_cache
+
+# ========================
+# FIXTURES
+# ========================
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache():
+    """Очистка кэша справочников перед каждым тестом."""
+    clear_cache()
+    yield
+    clear_cache()
+
+
+@pytest.fixture
+def sample_pipe_items():
+    """Трубы с одинаковым материалом и диаметром."""
+    return [
+        SpecItem(
+            row_id=1,
+            section="В1.2",
+            code="ТРУ-001",
+            type_mark="труба стальная",
+            name="Труба стальная",
+            unit="м.п.",
+            quantity=10.0,
+            material="нержавеющая сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1.2",
+            code="ТРУ-002",
+            type_mark="труба стальная",
+            name="Труба стальная",
+            unit="м.п.",
+            quantity=15.0,
+            material="нержавеющая сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+    ]
+
+
+@pytest.fixture
+def sample_valve_items():
+    """Краны с одинаковым type_mark."""
+    return [
+        SpecItem(
+            row_id=3,
+            section="В1.3",
+            code="КР-001",
+            type_mark="кран шаровой",
+            name="Кран шаровой DN25",
+            unit="шт.",
+            quantity=5.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=4,
+            section="В1.3",
+            code="КР-002",
+            type_mark="кран шаровой",
+            name="Кран шаровой DN25",
+            unit="шт.",
+            quantity=3.0,
+            source_sheet="Лист 1",
+        ),
+    ]
+
+
+# ========================
+# ТЕСТЫ ГРУППИРОВКИ
+# ========================
+
+
+def test_group_pipes(sample_pipe_items):
+    """Трубы с одинаковым материалом+диаметром → 1 WorkItem."""
+    items = sample_pipe_items
+    items[0].block = "Трубопроводы"
+    items[1].block = "Трубопроводы"
+    result = group_items(items, "ВК")
+    assert len(result) == 1
+
+
+def test_group_valves(sample_valve_items):
+    """Краны с одинаковым type_mark → 1 WorkItem."""
+    items = sample_valve_items
+    items[0].block = "Арматура и КИП"
+    items[1].block = "Арматура и КИП"
+    result = group_items(items, "ВК")
+    assert len(result) == 1
+
+
+def test_group_different_sections():
+    """Разные секции → разные WorkItem."""
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1.2",
+            code="ТРУ-001",
+            type_mark="труба",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1.3",
+            code="ТРУ-002",
+            type_mark="труба",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+    ]
+    items[0].block = "Трубопроводы"
+    items[1].block = "Трубопроводы"
+    result = group_items(items, "ВК")
+    assert len(result) == 2
+
+
+def test_group_different_materials():
+    """Разный материал → разные WorkItem."""
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1.2",
+            code="ТРУ-001",
+            type_mark="труба",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1.2",
+            code="ТРУ-002",
+            type_mark="труба",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="пластик",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+    ]
+    items[0].block = "Трубопроводы"
+    items[1].block = "Трубопроводы"
+    result = group_items(items, "ВК")
+    assert len(result) == 2
+
+
+def test_group_different_diameters():
+    """Разный DN → разные WorkItem."""
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1.2",
+            code="ТРУ-001",
+            type_mark="труба",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1.2",
+            code="ТРУ-002",
+            type_mark="труба",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=100,
+            source_sheet="Лист 1",
+        ),
+    ]
+    items[0].block = "Трубопроводы"
+    items[1].block = "Трубопроводы"
+    result = group_items(items, "ВК")
+    assert len(result) == 2
+
+
+def test_group_case_insensitive():
+    """ "Труба" и "труба" в одной группе."""
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1.2",
+            code="ТРУ-001",
+            type_mark="Труба",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1.2",
+            code="ТРУ-002",
+            type_mark="труба",
+            name="труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+    ]
+    items[0].block = "Трубопроводы"
+    items[1].block = "Трубопроводы"
+    result = group_items(items, "ВК")
+    assert len(result) == 1
+
+
+# ========================
+# КОЛИЧЕСТВО
+# ========================
+
+
+def test_group_quantity_sum(sample_pipe_items):
+    """Quantity суммируется (до коэффициента)."""
+    items = sample_pipe_items
+    items[0].block = "Трубопроводы"
+    items[1].block = "Трубопроводы"
+    result = group_items(items, "ВК")
+    # 10 + 15 = 25 * 1.07 = 26.75
+    assert result[0].quantity == pytest.approx(26.75)
+
+
+def test_group_quantity_with_7_percent(sample_pipe_items):
+    """Трубы: quantity * 1.07."""
+    items = sample_pipe_items
+    items[0].block = "Трубопроводы"
+    items[1].block = "Трубопроводы"
+    result = group_items(items, "ВК")
+    assert result[0].quantity == pytest.approx(25.0 * QUANTITY_COEFF)
+
+
+def test_group_quantity_no_7_percent(sample_valve_items):
+    """Арматура: quantity без 7%."""
+    items = sample_valve_items
+    items[0].block = "Арматура и КИП"
+    items[1].block = "Арматура и КИП"
+    result = group_items(items, "ВК")
+    # 5 + 3 = 8 (без коэффициента)
+    assert result[0].quantity == 8.0
+
+
+# ========================
+# ИЗОЛЯЦИЯ
+# ========================
+
+
+def test_group_absorb_insulation():
+    """Изоляция поглощается трубами, has_insulation=True."""
+    pipe_item = SpecItem(
+        row_id=1,
+        section="В1.2",
+        code="ТРУ-001",
+        type_mark="труба",
+        name="Труба",
+        unit="м.п.",
+        quantity=10.0,
+        material="сталь",
+        diameter=50,
+        source_sheet="Лист 1",
+    )
+    pipe_item.block = "Трубопроводы"
+
+    insulation_item = SpecItem(
+        row_id=2,
+        section="В1.2",
+        code="ИЗ-001",
+        type_mark="изоляция минвата",
+        name="Скорлупа",
+        unit="м.п.",
+        quantity=5.0,
+        source_sheet="Лист 1",
+    )
+    insulation_item.block = "Тепловая изоляция трубопроводов"
+
+    result = group_items([pipe_item, insulation_item], "ВК")
+    # Только 1 WorkItem (трубы с поглощённой изоляцией)
+    assert len(result) == 1
+    assert result[0].has_insulation is True
+    # quantity труб не изменилась (10 * 1.07 = 10.7)
+    assert result[0].quantity == pytest.approx(10.7)
+
+
+def test_group_insulation_duct_cover():
+    """Окожушка создаёт отдельную WorkItem."""
+    pipe_item = SpecItem(
+        row_id=1,
+        section="В1.2",
+        code="ТРУ-001",
+        type_mark="труба",
+        name="Труба",
+        unit="м.п.",
+        quantity=10.0,
+        material="сталь",
+        diameter=50,
+        source_sheet="Лист 1",
+    )
+    pipe_item.block = "Трубопроводы"
+
+    duct_cover_item = SpecItem(
+        row_id=2,
+        section="В1.2",
+        code="ОК-001",
+        type_mark="окожушка",
+        name="Кожух оцинкованный",
+        unit="м.п.",
+        quantity=3.0,
+        source_sheet="Лист 1",
+    )
+    duct_cover_item.block = "Тепловая изоляция трубопроводов"
+
+    result = group_items([pipe_item, duct_cover_item], "ВК")
+    # 2 WorkItem (трубы + окожушка)
+    assert len(result) == 2
+    # У труб нет изоляции (окожушка не поглощается)
+    pipes_wi = [w for w in result if w.block == "Трубопроводы"][0]
+    assert pipes_wi.has_insulation is False
+
+
+# ========================
+# ПОРЯДОК И ПУСТОЙ СПИСОК
+# ========================
+
+
+def test_group_preserves_order():
+    """Порядок как в СО (по min row_id)."""
+    items = [
+        SpecItem(
+            row_id=3,
+            section="В1.3",
+            code="КР-001",
+            type_mark="кран",
+            name="Кран",
+            unit="шт.",
+            quantity=5.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=1,
+            section="В1.2",
+            code="ТРУ-001",
+            type_mark="труба",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=50,
+            source_sheet="Лист 1",
+        ),
+    ]
+    items[0].block = "Арматура и КИП"
+    items[1].block = "Трубопроводы"
+    result = group_items(items, "ВК")
+    # Первая WorkItem должна иметь min row_id = 1 (трубы)
+    assert result[0].source_row_ids[0] == 1
+    assert result[1].source_row_ids[0] == 3
+
+
+def test_group_empty_items():
+    """Пустой список → пустой список."""
+    result = group_items([], "ВК")
+    assert result == []
