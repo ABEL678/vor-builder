@@ -7,7 +7,7 @@
 **Версия:** 1.0
 **Дата:** 15.10.2026
 **Текущий этап:** Этап 1 — Ядро без LLM
-**Текущая сессия:** 1.14 (name_generator/template.py)
+**Текущая сессия:** 1.15 (validator)
 
 ---
 
@@ -19,7 +19,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 1: Ядро без LLM                           │
-    │  ██████████████████░░░░░   68%                  │
+    │  ███████████████████░░░░   72%                  │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 2: UI на NiceGUI                          │
@@ -168,7 +168,15 @@
       - has_insulation post-processing
       - collapse whitespace
       - fallback: "{work_type}: {type_mark}"
-- [ ] **1.15.** `vor/validator.py` — валидатор
+- [x] **1.15.** `vor/validator.py` — валидатор (30 тестов).
+      - 9 check-функций: must_contain_any, block_not_empty,
+        material_present, diameter_present, quantity_positive,
+        insulation_separate_line, block_is_valves,
+        no_water_meter_block, order_preserved.
+      - Два реестра: _CHECKS (item-level), _CHECKS_LIST (list-level).
+      - validate(items, discipline) → list[ValidationError].
+      - ORD-001: строгий `>` (не `>=`) для проверки порядка.
+      - INS-001: проверка поглощения изоляции grouper'ом.
 - [ ] **1.16.** `vor/enricher.py` — обогатитель (ПНР, комплексные)
 - [ ] **1.17.** `vor/excel_builder.py` — сборщик Excel
 - [ ] **1.18.** `vor/pipeline.py` — оркестратор
@@ -369,6 +377,7 @@
 | 20.10.2026 | 1.12 | Создан grouper.py (группировщик) + tests/test_grouper.py (13 тестов). group_items: группировка по ключу, 7% для труб, поглощение изоляции, has_insulation в WorkItem. |
 | 20.10.2026 | 1.13 | Создан name_generator/base.py (ABC NameGenerator) + tests/test_name_generator.py (3 теста). Интерфейс: generate(work_item: WorkItem) -> str, version() -> str. Обновлён ARCHITECTURE.md (раздел 4). |
 | 20.10.2026 | 1.14 | Создан name_generator/template.py (TemplateGenerator) + tests/test_template_generator.py (18 тестов). Jinja2-шаблоны, pymorphy3 decline, support_type маппинг, has_insulation post-processing, fallback. Обновлены models.py (type_mark, material, diameter) и grouper.py (передача новых полей). |
+| 20.10.2026 | 1.15 | Создан validator.py (9 check-функций + validate) + tests/test_validator.py (30 тестов). Два реестра: _CHECKS (item-level) + _CHECKS_LIST (list-level для order_preserved). ORD-001: строгий `>`. INS-001: проверка поглощения изоляции grouper'ом. |
 
 ---
 

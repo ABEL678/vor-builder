@@ -5,7 +5,7 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 20.10.2026
-**Сессия:** 1.14 (name_generator/template.py)
+**Сессия:** 1.15 (validator)
 **Статус:** завершена
 
 ---
@@ -114,15 +114,52 @@
 
 **Этап 1, сессия 1.14 закрыта.**
 
+**Сессия 1.15** (20.10.2026, validator.py):
+
+- Создан `vor/validator.py`:
+  - 9 check-функций: must_contain_any, block_not_empty,
+    material_present, diameter_present, quantity_positive,
+    insulation_separate_line, block_is_valves,
+    no_water_meter_block, order_preserved.
+  - Два реестра: `_CHECKS` (item-level, 8 функций) +
+    `_CHECKS_LIST` (list-level, order_preserved).
+  - `_load_rules(discipline)` — обёртка над loader.
+  - `validate(items, discipline)` — основная точка входа.
+    - Загружает правила из YAML.
+    - Для каждого правила вызывает соответствующий check.
+    - order_preserved вызывается отдельно (весь список).
+    - Проставляет rule_id, severity, message из YAML.
+  - Placeholder `_CHECK_RULE_ID = "CHECK"` для check-функций
+    (заменяется в validate() на реальный rule_id из YAML).
+- Создан `tests/test_validator.py` — 30 тестов.
+- ORD-001: строгий `>` (не `>=`) для проверки порядка.
+- INS-001: проверяет поглощение изоляции grouper'ом
+  (появление WorkItem с блоком "Тепловая изоляция" — warning).
+- Рuff: все проверки пройдены.
+- Black + isort: форматирование применено.
+
+**Этап 1, сессия 1.15 закрыта.**
+
 ---
 
 ## 2. Что дальше
 
 **Этап 1. Ядро без LLM** (срок: 6–8 дней).
 
-Прогресс: этап 0 — 100%, этап 1 — 68%.
+Прогресс: этап 0 — 100%, этап 1 — 72%.
 
-**Следующая сессия:** 1.15 — validator (vor/validator.py).
+**Следующая сессия:** 1.16 — enricher (vor/enricher.py).
+
+---
+
+## 3. Что было в текущей сессии (1.15)
+
+- Созданы 2 файла: `vor/validator.py` (~280 строк),
+  `tests/test_validator.py` (~480 строк).
+- 30 тестов, все зелёные.
+- 308 тестов в полном наборе — все зелёные.
+- Линтинг: ruff check — все проверки пройдены.
+- Форматирование: black + isort — применены.
 
 ---
 
@@ -142,7 +179,7 @@
 12. [x] **1.12.** `vor/grouper.py` — группировщик.
 13. [x] **1.13.** `vor/name_generator/base.py` — интерфейс.
 14. [x] **1.14.** `vor/name_generator/template.py` — генератор шаблонов.
-15. [ ] **1.15.** `vor/validator.py` — валидатор.
+15. [x] **1.15.** `vor/validator.py` — валидатор (30 тестов).
 16. [ ] **1.16.** `vor/enricher.py` — обогатитель (ПНР, комплексные).
 17. [ ] **1.17.** `vor/excel_builder.py` — сборщик Excel.
 18. [ ] **1.18.** `vor/pipeline.py` — оркестратор.
