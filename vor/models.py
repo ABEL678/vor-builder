@@ -79,6 +79,10 @@ class SpecItem(BaseModel):
     row_id: int = Field(..., ge=0, description="Номер строки в СО")
     section: str = Field(..., min_length=1, description="Раздел/система")
     code: str = Field(default="", description="Код обозначения")
+    material: str | None = Field(
+        default=None, description="Каноническое название материала"
+    )
+    diameter: int | None = Field(default=None, description="Диаметр в мм (DN)")
     type_mark: str = Field(..., min_length=1, description="Тип/марка")
     name: str = Field(default="", description="Наименование")
     unit: str = Field(..., min_length=1, description="Единица измерения")

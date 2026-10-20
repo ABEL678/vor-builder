@@ -272,6 +272,7 @@ def find_unit(text: str) -> str | None:
     """Найти каноническую единицу по тексту.
 
     Ищет по подстроке в canonical и aliases (регистронезависимо).
+    Сортирует по длине (длиннее первые), чтобы "м²" matched раньше "м".
 
     Args:
         text: Текст для поиска (напр. "шт", "м.п.",
@@ -282,7 +283,11 @@ def find_unit(text: str) -> str | None:
     """
     text_lower = text.lower().strip()
     units = load_units()
-    for info in units.values():
+    # Сортируем по длине (длиннее первые) — "м²" до "м"
+    sorted_units = sorted(
+        units.values(), key=lambda u: len(u["canonical"]), reverse=True
+    )
+    for info in sorted_units:
         canonical_lower = info["canonical"].lower()
         if canonical_lower in text_lower:
             return info["canonical"]

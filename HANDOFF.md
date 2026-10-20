@@ -5,7 +5,7 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 20.10.2026
-**Сессия:** 1.9 (spec_parser.py)
+**Сессия:** 1.10 (normalizer.py)
 **Статус:** завершена
 
 ---
@@ -29,21 +29,20 @@
 
 ## 2. Что делаем сейчас
 
-**Сессия 1.9** (20.10.2026, spec_parser.py):
+**Сессия 1.10** (20.10.2026, normalizer.py):
 
-- Создан `vor/spec_parser.py`:
-  - `parse_spec()` — парсинг первого листа.
-  - `parse_spec_sheet()` — парсинг конкретного листа.
-  - `_read_excel()` — чтение через openpyxl + pandas.
-  - `_detect_columns()` — автоопределение колонок (C/D приоритет).
-  - `_detect_sections()` — определение секций по паттернам.
-  - `_extract_items()` — извлечение данных, ffill section.
-  - `_filter_items()` — отсев мусора (Итого, Всего, пустые).
-  - `_validate_items()` — валидация type_mark и quantity.
-  - `_to_spec_items()` — конвертация в list[SpecItem].
-- Создан `tests/test_spec_parser.py` — 18 тестов.
+- Создан `vor/normalizer.py`:
+  - `normalize_items()` — нормализация списка SpecItem.
+  - `normalize_item()` — нормализация одной позиции.
+  - `_normalize_text_fields()` — clean_text() для всех текстовых полей.
+  - `_normalize_unit()` — find_unit() для канонических единиц.
+  - `_extract_material_and_diameter()` — find_material/find_diameter.
+- Создан `tests/test_normalizer.py` — 11 тестов.
+- Обновлён `vor/models.py`: добавлены поля `material`, `diameter` в SpecItem.
+- Исправлен `vor/references/loader.py`: `find_unit()` сортирует по длине
+  (длиннее первые), чтобы "м²" matched раньше "м".
 
-**Этап 1, сессия 1.9 закрыта.**
+**Этап 1, сессия 1.10 закрыта.**
 
 ---
 
@@ -53,7 +52,7 @@
 
 Прогресс: этап 0 — 100%, этап 1 — 48%.
 
-**Следующая сессия:** 1.10 — normalizer.py (нормализатор).
+**Следующая сессия:** 1.11 — classifier.py (классификатор).
 
 ---
 
