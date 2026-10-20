@@ -5,7 +5,7 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 20.10.2026
-**Сессия:** 1.13 (name_generator/base.py)
+**Сессия:** 1.14 (name_generator/template.py)
 **Статус:** завершена
 
 ---
@@ -95,6 +95,25 @@
 
 **Этап 1, сессия 1.13 закрыта.**
 
+**Сессия 1.14** (20.10.2026, template.py):
+
+- Создан `vor/name_generator/template.py`:
+  - `TemplateGenerator` — Jinja2-генератор наименований.
+  - `_decline_genitive` — pymorphy3 склонение в род. падеж.
+  - `_resolve_support_type` — маппинг support_type (9 паттернов).
+  - `_collapse_whitespace` — свёртка множественных пробелов.
+  - `_select_template` — выбор по block + type_mark_contains.
+  - `_build_context` — заполнение плейсхолдеров.
+  - `_fallback` — "Монтаж: Труба ⌀100".
+  - has_insulation post-processing (только для "Трубопроводы").
+- Обновлён `vor/name_generator/__init__.py` — экспорт TemplateGenerator.
+- Обновлён `vor/models.py` — WorkItem: type_mark, material, diameter.
+- Обновлён `vor/grouper.py` — передача type_mark, material, diameter.
+- Создан `tests/test_template_generator.py` — 18 тестов.
+- pymorphy3 API: `parse().inflect(frozenset(["gen1"]))`.
+
+**Этап 1, сессия 1.14 закрыта.**
+
 ---
 
 ## 2. Что дальше
@@ -103,7 +122,7 @@
 
 Прогресс: этап 0 — 100%, этап 1 — 64%.
 
-**Следующая сессия:** 1.14 — name_generator/template.py (TemplateGenerator).
+**Следующая сессия:** 1.15 — validator (vor/validator.py).
 
 ---
 

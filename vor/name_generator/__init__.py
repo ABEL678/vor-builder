@@ -5,5 +5,6 @@
 """
 
 from vor.name_generator.base import NameGenerator
+from vor.name_generator.template import TemplateGenerator
 
-__all__ = ["NameGenerator"]
+__all__ = ["NameGenerator", "TemplateGenerator"]

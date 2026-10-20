@@ -80,7 +80,14 @@ def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
     for key, group_items_list in groups.items():
         has_insulation = key in has_insulation_keys
         work_item = _create_work_item(
-            group_items_list, disc_enum, key[0], key[5], has_insulation
+            group_items_list,
+            disc_enum,
+            key[0],
+            key[5],
+            has_insulation,
+            key[2],
+            key[3],
+            key[4],
         )
         work_items.append(work_item)
 
@@ -179,6 +186,9 @@ def _create_work_item(
     block: str,
     unit: str,
     has_insulation: bool = False,
+    type_mark: str | None = None,
+    material: str | None = None,
+    diameter: int | None = None,
 ) -> WorkItem:
     """Создать WorkItem из группы SpecItem.
 
@@ -188,6 +198,9 @@ def _create_work_item(
         block: Блок ВОР.
         unit: Единица измерения.
         has_insulation: Изоляция в составе монтажа.
+        type_mark: Тип/марка из первого SpecItem.
+        material: Канонический материал.
+        diameter: Канонический DN в мм.
 
     Returns:
         Сформированный WorkItem.
@@ -213,6 +226,9 @@ def _create_work_item(
         is_pnr=False,
         is_complex=False,
         has_insulation=has_insulation,
+        type_mark=type_mark,
+        material=material,
+        diameter=diameter,
     )
 
 

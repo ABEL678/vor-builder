@@ -130,6 +130,15 @@ class WorkItem(BaseModel):
     has_insulation: bool = Field(
         default=False, description="Изоляция в составе монтажа"
     )
+    type_mark: str | None = Field(
+        default=None, description="Тип/марка из SpecItem (для генерации наименования)"
+    )
+    material: str | None = Field(
+        default=None, description="Канонический материал (из grouper)"
+    )
+    diameter: int | None = Field(
+        default=None, description="Канонический DN в мм (из grouper)"
+    )
 
 
 class ValidationError(BaseModel):

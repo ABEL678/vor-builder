@@ -19,7 +19,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 1: Ядро без LLM                           │
-    │  █████████████████░░░░░░   64%                  │
+    │  ██████████████████░░░░░   68%                  │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 2: UI на NiceGUI                          │
@@ -160,8 +160,14 @@
 - [x] **1.13.** `vor/name_generator/base.py` — интерфейс
       `NameGenerator(ABC)` с `generate(work_item: WorkItem) -> str`
       и `version() -> str`.
-- [ ] **1.14.** `vor/name_generator/template.py` — генератор
-      шаблонов
+- [x] **1.14.** `vor/name_generator/template.py` — генератор
+      шаблонов (18 тестов).
+      - Jinja2-рендеринг с StrictUndefined
+      - pymorphy3 decline (material, item_name → род. падеж)
+      - support_type маппинг (9 паттернов + fallback)
+      - has_insulation post-processing
+      - collapse whitespace
+      - fallback: "{work_type}: {type_mark}"
 - [ ] **1.15.** `vor/validator.py` — валидатор
 - [ ] **1.16.** `vor/enricher.py` — обогатитель (ПНР, комплексные)
 - [ ] **1.17.** `vor/excel_builder.py` — сборщик Excel
@@ -362,6 +368,7 @@
 | 20.10.2026 | 1.11 | Создан classifier.py (классификатор) + tests/test_classifier.py (14 тестов). classify_items: определение блока по patterns. SpecItem: добавлено block: str | None. |
 | 20.10.2026 | 1.12 | Создан grouper.py (группировщик) + tests/test_grouper.py (13 тестов). group_items: группировка по ключу, 7% для труб, поглощение изоляции, has_insulation в WorkItem. |
 | 20.10.2026 | 1.13 | Создан name_generator/base.py (ABC NameGenerator) + tests/test_name_generator.py (3 теста). Интерфейс: generate(work_item: WorkItem) -> str, version() -> str. Обновлён ARCHITECTURE.md (раздел 4). |
+| 20.10.2026 | 1.14 | Создан name_generator/template.py (TemplateGenerator) + tests/test_template_generator.py (18 тестов). Jinja2-шаблоны, pymorphy3 decline, support_type маппинг, has_insulation post-processing, fallback. Обновлены models.py (type_mark, material, diameter) и grouper.py (передача новых полей). |
 
 ---
 
