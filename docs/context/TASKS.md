@@ -101,7 +101,7 @@
 
 **Цель:** генерация ВОР через CLI без UI.
 
-**Статус:** 52% (сессия 1.10 выполнена).
+**Статус:** 56% (сессия 1.11 выполнена).
 
 **Срок:** 6–8 дней.
 
@@ -146,7 +146,11 @@
       - find_diameter() для извлечения диаметра (DN)
       - SpecItem: добавлены поля material, diameter
 
-- [ ] **1.11.** `vor/classifier.py` — классификатор
+- [x] **1.11.** `vor/classifier.py` — классификатор (14 тестов).
+      - classify_items: определение блока по patterns из blocks/*.yaml.
+      - block: str | None в SpecItem.
+      - Первый совпавший по порядку YAML побеждает.
+      - ClassificationError при отсутствии файла блоков.
 - [ ] **1.12.** `vor/grouper.py` — группировщик
 - [ ] **1.13.** `vor/name_generator/base.py` — интерфейс
 - [ ] **1.14.** `vor/name_generator/template.py` — генератор
@@ -348,6 +352,7 @@
 | 15.10.2026 | 1.8.3 | Создан loader.py (6 загрузчиков + 3 поиска + clear_cache) + tests/test_references.py (22 теста). |
 | 20.10.2026 | 1.9 | Создан spec_parser.py (парсер СО) + tests/test_spec_parser.py (18 тестов). Автоопределение колонок, merged cells, секции, отсев мусора. |
 | 20.10.2026 | 1.10 | Создан normalizer.py (нормализатор) + tests/test_normalizer.py (11 тестов). clean_text, find_unit, find_material, find_diameter. SpecItem: добавлены material, diameter. Исправлен loader.py (find_unit: сортировка по длине). |
+| 20.10.2026 | 1.11 | Создан classifier.py (классификатор) + tests/test_classifier.py (14 тестов). classify_items: определение блока по patterns. SpecItem: добавлено block: str | None. |
 
 ---
 

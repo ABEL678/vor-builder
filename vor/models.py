@@ -83,6 +83,9 @@ class SpecItem(BaseModel):
         default=None, description="Каноническое название материала"
     )
     diameter: int | None = Field(default=None, description="Диаметр в мм (DN)")
+    block: str | None = Field(
+        default=None, description="Блок ВОР (None = не классифицировано)"
+    )
     type_mark: str = Field(..., min_length=1, description="Тип/марка")
     name: str = Field(default="", description="Наименование")
     unit: str = Field(..., min_length=1, description="Единица измерения")

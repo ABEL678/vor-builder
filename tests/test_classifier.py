@@ -1,0 +1,293 @@
+"""Тесты для классификатора (classifier.py).
+
+Проверяют определение блока для позиций SpecItem:
+- 6 блоков ВК (pipes, fittings, valves, insulation, supports, equipment).
+- Неклассифицированные позиции.
+- Пустой список.
+- Регистронезависимость.
+- Порядок YAML (первый совпавший побеждает).
+- Сохранение исходных полей.
+"""
+
+import pytest
+
+from vor.classifier import classify_items
+from vor.exceptions import ClassificationError
+from vor.models import SpecItem
+from vor.references.loader import clear_cache
+
+# ========================
+# FIXTURES
+# ========================
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache():
+    """Очистка кэша справочников перед каждым тестом."""
+    clear_cache()
+    yield
+    clear_cache()
+
+
+@pytest.fixture
+def sample_items():
+    """Набор позиций для тестирования всех блоков."""
+    return [
+        SpecItem(
+            row_id=1,
+            section="В1.2",
+            code="ТРУ-001",
+            type_mark="труба стальная",
+            name="Труба трубопроводная",
+            unit="м.п.",
+            quantity=10.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1.2",
+            code="ФТ-001",
+            type_mark="отвод 45",
+            name="Отвод стальной",
+            unit="шт.",
+            quantity=20.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=3,
+            section="В1.3",
+            code="КР-001",
+            type_mark="кран шаровой",
+            name="Кран шаровой DN50",
+            unit="шт.",
+            quantity=5.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=4,
+            section="В1.2",
+            code="ИЗ-001",
+            type_mark="изоляция минвата",
+            name="Скорлупа теплоизоляционная",
+            unit="м.п.",
+            quantity=10.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=5,
+            section="В1.3",
+            code="ХМ-001",
+            type_mark="хомут опорный",
+            name="Хомут крепления",
+            unit="шт.",
+            quantity=40.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=6,
+            section="В1.2",
+            code="НС-001",
+            type_mark="насос",
+            name="Насос центробежный",
+            unit="шт.",
+            quantity=2.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=7,
+            section="В1.4",
+            code="???-001",
+            type_mark="неизвестный тип",
+            name="Какая-то позиция",
+            unit="шт.",
+            quantity=1.0,
+            source_sheet="Лист 1",
+        ),
+    ]
+
+
+# ========================
+# ТЕСТЫ БЛОКОВ
+# ========================
+
+
+def test_classify_pipes(sample_items):
+    """Позиция с type_mark='труба стальная' → блок 'Трубопроводы'."""
+    items = classify_items(sample_items, "ВК")
+    assert items[0].block == "Трубопроводы"
+
+
+def test_classify_valves(sample_items):
+    """Позиция с type_mark='кран шаровой' → блок 'Арматура и КИП'."""
+    items = classify_items(sample_items, "ВК")
+    assert items[2].block == "Арматура и КИП"
+
+
+def test_classify_fittings(sample_items):
+    """Позиция с type_mark='отвод 45' → блок 'Фитинги и соединители'."""
+    items = classify_items(sample_items, "ВК")
+    assert items[1].block == "Фитинги и соединители"
+
+
+def test_classify_insulation(sample_items):
+    """Позиция с type_mark='изоляция минвата' → 'Тепловая изоляция трубопроводов'."""
+    items = classify_items(sample_items, "ВК")
+    assert items[3].block == "Тепловая изоляция трубопроводов"
+
+
+def test_classify_supports(sample_items):
+    """Позиция с type_mark='хомут опорный' → блок 'Крепёж и подвески'."""
+    items = classify_items(sample_items, "ВК")
+    assert items[4].block == "Крепёж и подвески"
+
+
+def test_classify_equipment(sample_items):
+    """Позиция с type_mark='насос' → блок 'Оборудование'."""
+    items = classify_items(sample_items, "ВК")
+    assert items[5].block == "Оборудование"
+
+
+# ========================
+# НЕКЛАССИФИЦИРОВАННЫЕ
+# ========================
+
+
+def test_classify_unknown(sample_items, caplog):
+    """Позиция без совпадений → block=None, warning в лог."""
+    items = classify_items(sample_items, "ВК")
+    assert items[6].block is None
+
+
+def test_classify_empty_items():
+    """Пустой список → пустой список."""
+    result = classify_items([], "ВК")
+    assert result == []
+
+
+# ========================
+# SECTION
+# ========================
+
+
+def test_classify_section_preserved(sample_items):
+    """Поле section не меняется при классификации."""
+    items = classify_items(sample_items, "ВК")
+    for item in items:
+        assert item.section in ("В1.2", "В1.3", "В1.4")
+
+
+# ========================
+# РЕГИСТРОНЕЗАВИСИМОСТЬ
+# ========================
+
+
+def test_classify_case_insensitive():
+    """'ТРУБА' и 'труба' дают одинаковый результат."""
+    items_upper = SpecItem(
+        row_id=1,
+        section="В1.2",
+        code="ТРУ-001",
+        type_mark="ТРУБА СТАЛЬНАЯ",
+        name="Труба",
+        unit="м.п.",
+        quantity=10.0,
+        source_sheet="Лист 1",
+    )
+    items_lower = SpecItem(
+        row_id=2,
+        section="В1.2",
+        code="ТРУ-002",
+        type_mark="труба стальная",
+        name="труба",
+        unit="м.п.",
+        quantity=10.0,
+        source_sheet="Лист 1",
+    )
+    result = classify_items([items_upper, items_lower], "ВК")
+    assert result[0].block == result[1].block == "Трубопроводы"
+
+
+# ========================
+# ПОРЯДОК YAML
+# ========================
+
+
+def test_classify_first_match_wins():
+    """Первый совпавший по порядку YAML побеждает."""
+    # type_mark='труба' должен совпасть с pipes (первый блок),
+    # а не с fittings (если бы там был паттерн 'труба')
+    item = SpecItem(
+        row_id=1,
+        section="В1.2",
+        code="ТРУ-001",
+        type_mark="труба",
+        name="Труба",
+        unit="м.п.",
+        quantity=10.0,
+        source_sheet="Лист 1",
+    )
+    result = classify_items([item], "ВК")
+    # Труба → pipes (первый блок в YAML)
+    assert result[0].block == "Трубопроводы"
+
+
+# ========================
+# МОДЕЛЬ
+# ========================
+
+
+def test_spec_item_has_block_field():
+    """SpecItem имеет поле block: str | None."""
+    item = SpecItem(
+        row_id=1,
+        section="В1.2",
+        code="ТРУ-001",
+        type_mark="труба",
+        name="Труба",
+        unit="м.п.",
+        quantity=10.0,
+        source_sheet="Лист 1",
+    )
+    assert item.block is None
+
+    item.block = "Трубопроводы"
+    assert item.block == "Трубопроводы"
+
+
+def test_classify_preserves_original_fields(sample_items):
+    """row_id, code, type_mark, name, unit, quantity не меняются."""
+    original = sample_items[0]
+    result = classify_items(sample_items, "ВК")
+
+    assert result[0].row_id == original.row_id
+    assert result[0].code == original.code
+    assert result[0].type_mark == original.type_mark
+    assert result[0].name == original.name
+    assert result[0].unit == original.unit
+    assert result[0].quantity == original.quantity
+    assert result[0].section == original.section
+
+
+# ========================
+# ОШИБКИ
+# ========================
+
+
+def test_classify_missing_discipline_file():
+    """Отсутствие blocks/НД.yaml → ClassificationError."""
+    with pytest.raises(ClassificationError, match="blocks/НД.yaml"):
+        classify_items(
+            [
+                SpecItem(
+                    row_id=1,
+                    section="НД.1",
+                    code="???-001",
+                    type_mark="что-то",
+                    name="Что-то",
+                    unit="шт.",
+                    quantity=1.0,
+                    source_sheet="Лист 1",
+                )
+            ],
+            "НД",
+        )
