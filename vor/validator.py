@@ -260,8 +260,9 @@ def _order_preserved(
 ) -> list[ValidationError]:
     """Проверить, что порядок source_row_ids сохранён.
 
-    Каждый следующий WorkItem должен иметь source_row_ids, которые
-    строго ПОСЛЕ предыдущего.
+    Проверяет порядок только для обычных WorkItem
+    (is_pnr=False и is_complex=False). ПНР и участие
+    в комплексном опробовании пропускаются.
 
     Args:
         items: Полный список позиций ВОР.
@@ -275,9 +276,17 @@ def _order_preserved(
     if len(items) < 2:
         return errors
 
-    for i in range(1, len(items)):
-        prev_max = max(items[i - 1].source_row_ids)
-        curr_min = min(items[i].source_row_ids)
+    # Фильтруем только обычные WorkItem (без ПНР и комплексного)
+    regular_items: list[WorkItem] = [
+        item for item in items if not item.is_pnr and not item.is_complex
+    ]
+
+    if len(regular_items) < 2:
+        return errors
+
+    for i in range(1, len(regular_items)):
+        prev_max = max(regular_items[i - 1].source_row_ids)
+        curr_min = min(regular_items[i].source_row_ids)
 
         if curr_min <= prev_max:
             errors.append(
@@ -285,8 +294,8 @@ def _order_preserved(
                     rule_id=_CHECK_RULE_ID,
                     severity="critical",
                     message="Порядок позиций ВОР должен соответствовать СО",
-                    work_name=items[i].work_name,
-                    source_row_ids=items[i].source_row_ids,
+                    work_name=regular_items[i].work_name,
+                    source_row_ids=regular_items[i].source_row_ids,
                 )
             )
 

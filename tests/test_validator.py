@@ -465,6 +465,98 @@ def test_order_preserved_equal_boundary():
     assert len(errors) == 1
 
 
+def test_order_preserved_skips_pnr():
+    """ПНР и участие пропускаются при проверке порядка."""
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline="ВК",
+            block="Трубопроводы",
+            system="В1.2",
+            work_name="Монтаж трубы",
+            unit="м.п.",
+            quantity=10.0,
+            work_type=WorkType.MONTAGE,
+            type_mark="труба",
+            material="сталь",
+            diameter=50,
+        ),
+        # ПНР — те же source_row_ids, но пропускается
+        WorkItem(
+            source_row_ids=[1],
+            discipline="ВК",
+            block="Пусконаладочные работы",
+            system="В1.2",
+            work_name='ПНР на индивидуальные испытания системы "В1.2"',
+            unit="компл.",
+            quantity=1,
+            work_type=WorkType.PNR,
+            is_pnr=True,
+        ),
+        # Участие — те же source_row_ids, но пропускается
+        WorkItem(
+            source_row_ids=[1],
+            discipline="ВК",
+            block="Комплексное опробование",
+            system="В1.2",
+            work_name='Участие в комплексном (совместном) опробовании системы "В1.2"',
+            unit="компл.",
+            quantity=1,
+            work_type=WorkType.COMPLEX_TEST,
+            is_complex=True,
+        ),
+        # Следующая WorkItem с новым row_id — порядок должен быть OK
+        WorkItem(
+            source_row_ids=[2],
+            discipline="ВК",
+            block="Арматура и КИП",
+            system="В1.2",
+            work_name="Монтаж крана",
+            unit="шт.",
+            quantity=5.0,
+            work_type=WorkType.MONTAGE,
+            type_mark="кран",
+            material="сталь",
+            diameter=25,
+        ),
+    ]
+    errors = _CHECKS_LIST["order_preserved"](items, {})
+    # ПНР и участие пропускаются, проверяем только [1] → [2]
+    # max([1]) = 1, min([2]) = 2, 2 > 1 → OK
+    assert errors == []
+
+
+def test_order_preserved_only_pnr_and_complex():
+    """Только ПНР и участие (без обычных) — ошибок нет."""
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline="ВК",
+            block="Пусконаладочные работы",
+            system="В1.2",
+            work_name='ПНР на индивидуальные испытания системы "В1.2"',
+            unit="компл.",
+            quantity=1,
+            work_type=WorkType.PNR,
+            is_pnr=True,
+        ),
+        WorkItem(
+            source_row_ids=[1],
+            discipline="ВК",
+            block="Комплексное опробование",
+            system="В1.2",
+            work_name='Участие в комплексном (совместном) опробовании системы "В1.2"',
+            unit="компл.",
+            quantity=1,
+            work_type=WorkType.COMPLEX_TEST,
+            is_complex=True,
+        ),
+    ]
+    errors = _CHECKS_LIST["order_preserved"](items, {})
+    # Нет обычных WorkItem → нет проверки
+    assert errors == []
+
+
 # ========================
 # INTEGRATION: validate()
 # ========================

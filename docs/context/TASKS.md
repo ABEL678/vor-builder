@@ -7,7 +7,7 @@
 **Версия:** 1.0
 **Дата:** 15.10.2026
 **Текущий этап:** Этап 1 — Ядро без LLM
-**Текущая сессия:** 1.15 (validator)
+**Текущая сессия:** 1.16 (enricher)
 
 ---
 
@@ -19,7 +19,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 1: Ядро без LLM                           │
-    │  ███████████████████░░░░   72%                  │
+    │  ███████████████████░░░░   76%                  │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 2: UI на NiceGUI                          │
@@ -177,7 +177,11 @@
       - validate(items, discipline) → list[ValidationError].
       - ORD-001: строгий `>` (не `>=`) для проверки порядка.
       - INS-001: проверка поглощения изоляции grouper'ом.
-- [ ] **1.16.** `vor/enricher.py` — обогатитель (ПНР, комплексные)
+- [x] **1.16.** `vor/enricher.py` — обогатитель (16 тестов).
+      - ПНР на индивидуальные испытания по каждой системе.
+      - Участие в комплексном опробовании по каждой системе.
+      - 2 × N строк, где N — число систем.
+      - order_preserved пропускает is_pnr/is_complex.
 - [ ] **1.17.** `vor/excel_builder.py` — сборщик Excel
 - [ ] **1.18.** `vor/pipeline.py` — оркестратор
 - [ ] **1.19.** `main.py` — CLI (команды `generate`, `validate`,
@@ -378,6 +382,7 @@
 | 20.10.2026 | 1.13 | Создан name_generator/base.py (ABC NameGenerator) + tests/test_name_generator.py (3 теста). Интерфейс: generate(work_item: WorkItem) -> str, version() -> str. Обновлён ARCHITECTURE.md (раздел 4). |
 | 20.10.2026 | 1.14 | Создан name_generator/template.py (TemplateGenerator) + tests/test_template_generator.py (18 тестов). Jinja2-шаблоны, pymorphy3 decline, support_type маппинг, has_insulation post-processing, fallback. Обновлены models.py (type_mark, material, diameter) и grouper.py (передача новых полей). |
 | 20.10.2026 | 1.15 | Создан validator.py (9 check-функций + validate) + tests/test_validator.py (30 тестов). Два реестра: _CHECKS (item-level) + _CHECKS_LIST (list-level для order_preserved). ORD-001: строгий `>`. INS-001: проверка поглощения изоляции grouper'ом. |
+| 21.10.2026 | 1.16 | Создан enricher.py (enrich_items + внутренние функции) + tests/test_enricher.py (16 тестов). ПНР на индивидуальные испытания + участие в комплексном опробовании по каждой системе (2 × N строк). order_preserved пропускает is_pnr/is_complex. Исправлен validator.py (_order_preserved: skip PNR/complex). |
 
 ---
 
