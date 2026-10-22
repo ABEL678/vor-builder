@@ -251,13 +251,41 @@
 
 ---
 
+**Сессия 2.1** (22.10.2026, каркас UI на NiceGUI):
+
+- Создан пакет `vor/ui/`:
+  - `vor/ui/__init__.py` — пустой (инициализация пакета).
+  - `vor/ui/app.py` — экспорт `ui = _ui` из nicegui.
+- Создан `app.py` — точка входа:
+  - `@ui.page('/')` с 4 вкладками-заглушками.
+  - `ui.tabs()` + `ui.tab_panels(tabs, value='specs')` (правильный синтаксис NiceGUI 2.x).
+  - Верхняя панель с названием и статусом.
+  - `storage_secret='dev-secret'` в `ui.run()` для `app.storage.user`.
+  - Инициализация `app.storage.user` при первом открытии.
+- Создан `tests/test_ui.py` — 2 smoke-теста через pytest plugin:
+  - `test_app_loads` — `await user.should_see('vor-builder')`.
+  - `test_tabs_exist` — `await user.should_see()` для 4 вкладок.
+- Настроен pytest в `tests/conftest.py`:
+  - `pytest_plugins = ["nicegui.testing.user_plugin"]`.
+  - `main_file = "app.py"` в `pyproject.toml`.
+- Зависимости: `playwright` + `selenium` установлены (для NiceGUI testing).
+- Тесты: 361/361 зелёных (359 + 2).
+- Линтинг: ruff/black/isort — все проверки пройдены.
+- Этап 2: 0% → 10%.
+
+**Этап 2, сессия 2.1 закрыта.**
+
+---
+
 ## 2. Что дальше
 
 **Этап 1. Ядро без LLM** (срок: 6–8 дней).
 
 Прогресс: этап 0 — 100%, этап 1 — 100% (✅ завершён).
 
-**Следующая сессия:** 2.1 — UI на NiceGUI (app.py).
+**Следующая сессия:** 2.2 — specs_tab.py (вкладка «Спецификации» с таблицей СО из БД).
+
+**Прогресс этапа 2:** 10% (2.1 каркас завершён).
 
 ---
 

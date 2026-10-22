@@ -165,6 +165,7 @@ addopts = [
     "--strict-config",
     "--tb=short",
 ]
+main_file = "app.py"
 markers = [
     "slow: медленные тесты (deselect с '-m \"not slow\"')",
     "integration: интеграционные тесты",

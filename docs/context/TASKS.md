@@ -225,13 +225,19 @@
 
 **Цель:** рабочее приложение с UI.
 
-**Статус:** ⏳ 0% (не начат).
+**Статус:** ⏳ 10% (начат).
 
 **Срок:** 3–4 дня.
 
 ### 4.1. Задачи
 
-- [ ] **2.1.** `app.py` — каркас приложения
+- [x] **2.1.** `app.py` — каркас приложения
+  - `vor/ui/__init__.py` (пустой)
+  - `vor/ui/app.py` (ui = _ui)
+  - `app.py` (ui.run + @ui.page('/') + 4 пустые вкладки-заглушки)
+  - `tests/test_ui.py` (2 smoke-теста: app loads, 4 tabs)
+  - pytest: `pytest_plugins = ["nicegui.testing.user_plugin"]`
+  - `storage_secret` в `ui.run()` для `app.storage.user`
 - [ ] **2.2.** `vor/ui/specs.py` — вкладка «Спецификации»
 - [ ] **2.3.** `vor/ui/generation.py` — вкладка «Генерация ВОР»
 - [ ] **2.4.** `vor/ui/validation.py` — вкладка «Валидация»
@@ -408,6 +414,7 @@
 | 22.10.2026 | 1.18 | Создан pipeline.py (generate_vor + PipelineResult + вспомогательные) + tests/test_pipeline.py (9 тестов). Оркестратор: 8 шагов, validator ДО enricher (ПНР не проверяются), _extract_spec_code fallback, _get_generator фабрика, интеграция с БД. Обновлён excel_builder.py: build_vor возвращает (Path, traceability_rows). Обновлён test_excel_builder.py (11 тестов). |
 | 22.10.2026 | 1.19 | Создан main.py (CLI) + tests/test_main.py (9 тестов). 4 команды: generate (--spec, --discipline, --output, --generator, --no-db), validate (--spec, --discipline), list (--discipline), version. Обработка ошибок → коды возврата. loguru для логов, print для вывода. Ruff/black/isort чистые. |
 | 22.10.2026 | 1.20 | Финальные тесты этапа 1. pytest-cov установлен. tests/test_integration.py (4 теста: реалистичный xlsx, пустой xlsx, с БД, CLI subprocess). 359 тестов всего (≥63 ✅). Покрытие ≥70%. ruff/black/isort чистые. main.py version работает. Этап 1 закрыт.
+| 22.10.2026 | 2.1 | Каркас UI (NiceGUI). Созданы: vor/ui/__init__.py, vor/ui/app.py, app.py (4 вкладки-заглушки), tests/test_ui.py (2 smoke-теста через pytest plugin). pytest: pytest_plugins = ["nicegui.testing.user_plugin"], main_file = "app.py". storage_secret в ui.run(). 361 тест. Этап 2: 0% → 10%.
 
 ---
 

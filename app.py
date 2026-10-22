@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Точка входа vor-builder (NiceGUI).
+
+Запуск:
+    python app.py
+
+NiceGUI откроет браузер на http://localhost:8080.
+"""
+
+from nicegui import app
+
+from vor.ui.app import ui
+
+
+@ui.page("/")
+def index():
+    """Главная страница с 4 вкладками-заглушками.
+
+    Инициализирует долгоживущее состояние (app.storage.user)
+    и создаёт каркас навигации.
+    """
+    # Инициализация storage при первом открытии
+    if "selected_discipline" not in app.storage.user:
+        app.storage.user["selected_discipline"] = "ВК"
+    if "generator_type" not in app.storage.user:
+        app.storage.user["generator_type"] = "template"
+
+    # Верхняя панель
+    with ui.header(elevated=True).style("box-shadow: 0 2px 4px rgba(0,0,0,0.1)"):
+        ui.label("vor-builder").classes("text-h5")
+        ui.space()
+        ui.label("\U0001f7e2 Подключено").classes("text-green-500")
+
+    # Вкладки (правильный синтаксис NiceGUI 2.x)
+    with ui.tabs() as tabs:
+        ui.tab("specs", label="Спецификации")
+        ui.tab("gen", label="Генерация ВОР")
+        ui.tab("val", label="Валидация")
+        ui.tab("fb", label="Замечания")
+
+    with ui.tab_panels(tabs, value="specs"):
+        with ui.tab_panel("specs"):
+            ui.markdown("## Спецификации\n\nЗаглушка — задача 2.2")
+        with ui.tab_panel("gen"):
+            ui.markdown("## Генерация ВОР\n\nЗаглушка — задача 2.3")
+        with ui.tab_panel("val"):
+            ui.markdown("## Валидация\n\nЗаглушка — задача 2.4")
+        with ui.tab_panel("fb"):
+            ui.markdown("## Замечания\n\nЗаглушка — задача 2.5")
+
+
+if __name__ in {"__main__", "__main__+"}:
+    ui.run(host="0.0.0.0", port=8080, title="vor-builder", storage_secret="dev-secret")

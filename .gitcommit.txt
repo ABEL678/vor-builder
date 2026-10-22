@@ -1,0 +1,8 @@
+feat: add UI framework (NiceGUI) + 2 smoke tests
+
+- Created vor/ui/ package with ui export from nicegui
+- app.py entry point with 4 placeholder tabs
+- tests/test_ui.py: 2 smoke tests via pytest plugin
+- pytest: pytest_plugins + main_file = app.py
+- storage_secret in ui.run() for app.storage.user
+- Updated TASKS.md (2.1 done, 10%) and HANDOFF.md
