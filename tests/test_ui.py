@@ -48,3 +48,16 @@ async def test_generation_tab_has_controls(user):
     await user.should_see("Гибрид")
     await user.should_see("Сгенерировать")
     await user.should_see("Скачать XLSX")
+
+
+async def test_validation_tab_exists(user):
+    """Вкладка «Валидация» отображается."""
+    await user.open("/")
+    await user.should_see("Валидация СО")
+
+
+async def test_validation_tab_has_controls(user):
+    """Вкладка «Валидация» содержит элементы управления."""
+    await user.open("/")
+    await user.should_see("Спецификация")
+    await user.should_see("Проверить")

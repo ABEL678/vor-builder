@@ -12,6 +12,7 @@ from nicegui import app
 from vor.ui.app import ui
 from vor.ui.generation import create_generation_tab
 from vor.ui.specs import create_specs_tab
+from vor.ui.validation import create_validation_tab
 
 
 @ui.page("/")
@@ -46,7 +47,7 @@ def index():
         with ui.tab_panel("gen"):
             create_generation_tab()
         with ui.tab_panel("val"):
-            ui.markdown("## Валидация\n\nЗаглушка — задача 2.4")
+            create_validation_tab()
         with ui.tab_panel("fb"):
             ui.markdown("## Замечания\n\nЗаглушка — задача 2.5")
 

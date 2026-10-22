@@ -5,10 +5,10 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 22.10.2026
-**Сессия:** 2.3 (вкладка «Генерация ВОР»)
+**Сессия:** 2.4 (вкладка «Валидация»)
 **Статус:** завершена
 **Этап 1:** ✅ 100% (завершён)
-**Этап 2:** ⏳ 30% (2.1 + 2.2 + 2.3)
+**Этап 2:** ⏳ 40% (2.1 + 2.2 + 2.3 + 2.4)
 
 ---
 
@@ -323,6 +323,33 @@
 - Этап 2: 20% → 30%.
 
 **Этап 2, сессия 2.3 закрыта.**
+
+---
+
+**Сессия 2.4** (22.10.2026, вкладка «Валидация»):
+
+- Создан `vor/ui/validation.py`:
+  - `create_validation_tab() -> None` — создаёт элементы внутри tab_panel.
+  - `ui.select` — выбор СО из `db.list_specifications()`.
+  - `ui.button("Проверить")` — вызывает `async def on_check_click()`.
+  - `ui.table` — ошибки валидации: Строка (source_row_ids), Правило (rule_id), Severity, Сообщение.
+  - `_validation_errors_to_rows()` — преобразование ValidationError → rows.
+  - `_check_validation()` — вызывает `pipeline.generate_vor(output_path=None, db_path=None)` через `asyncio.to_thread`.
+  - `ui.notify("Проверка...", type="info", spinner=True)` — индикатор без накопления карточек.
+  - `ui.notify` с итогом: critical/warning count.
+  - `Severity` (StrEnum): `err.severity.value` для таблицы, `e.severity.value == "critical"` для сравнения.
+- Обновлён `app.py`:
+  - Импорт `create_validation_tab`.
+  - Замена заглушки на `create_validation_tab()`.
+- Обновлён `tests/test_ui.py`:
+  - `test_validation_tab_exists` — проверка заголовка «Валидация СО».
+  - `test_validation_tab_has_controls` — проверка элементов управления.
+  - Итого: 8 smoke-тестов.
+- Тесты: 367/367 зелёных.
+- Линтинг: ruff/black/isort — все проверки пройдены.
+- Этап 2: 30% → 40%.
+
+**Этап 2, сессия 2.4 закрыта.**
 
 ---
 
