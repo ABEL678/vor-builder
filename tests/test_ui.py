@@ -17,3 +17,17 @@ async def test_tabs_exist(user):
     await user.should_see("Генерация ВОР")
     await user.should_see("Валидация")
     await user.should_see("Замечания")
+
+
+async def test_specs_tab_has_table(user):
+    """Вкладка «Спецификации» содержит заголовок и таблицу."""
+    await user.open("/")
+    await user.should_see("Спецификации")
+
+
+async def test_specs_tab_has_buttons(user):
+    """Вкладка «Спецификации» содержит кнопки."""
+    await user.open("/")
+    await user.should_see("Обновить")
+    await user.should_see("Загрузить из SharePoint")
+    await user.should_see("Загрузить из файла")

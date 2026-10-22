@@ -7,7 +7,7 @@
 **Версия:** 1.0
 **Дата:** 22.10.2026
 **Текущий этап:** Этап 1 — Ядро без LLM
-**Текущая сессия:** 1.19 (main.py CLI)
+**Текущая сессия:** 2.2 (вкладка «Спецификации»)
 
 ---
 
@@ -23,7 +23,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 2: UI на NiceGUI                          │
-    │  ░░░░░░░░░░░░░░░░░░░░░░░░   0%                  │
+    │  ░░░░░░░░░░░░░░░░░░░  20%                      │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 3: Интеграция с Витрокад                  │
@@ -238,7 +238,13 @@
   - `tests/test_ui.py` (2 smoke-теста: app loads, 4 tabs)
   - pytest: `pytest_plugins = ["nicegui.testing.user_plugin"]`
   - `storage_secret` в `ui.run()` для `app.storage.user`
-- [ ] **2.2.** `vor/ui/specs.py` — вкладка «Спецификации»
+- [x] **2.2.** `vor/ui/specs.py` — вкладка «Спецификации»
+  - `create_specs_tab() -> None` — таблица СО из БД
+  - Колонки: ID, Шифр, Ревизия, Дата, Дисциплина, Позиций, Статус
+  - Кнопки: «Обновить», «Загрузить из SharePoint» (placeholder), «Загрузить из файла» (placeholder)
+  - Удаление через `ui.dialog` с подтверждением
+  - Обновление таблицы: `table.rows = new_rows; table.update()`
+  - `tests/test_ui.py` — 4 smoke-теста (2 новых)
 - [ ] **2.3.** `vor/ui/generation.py` — вкладка «Генерация ВОР»
 - [ ] **2.4.** `vor/ui/validation.py` — вкладка «Валидация»
 - [ ] **2.5.** `vor/ui/feedback.py` — вкладка «Замечания»
@@ -415,6 +421,7 @@
 | 22.10.2026 | 1.19 | Создан main.py (CLI) + tests/test_main.py (9 тестов). 4 команды: generate (--spec, --discipline, --output, --generator, --no-db), validate (--spec, --discipline), list (--discipline), version. Обработка ошибок → коды возврата. loguru для логов, print для вывода. Ruff/black/isort чистые. |
 | 22.10.2026 | 1.20 | Финальные тесты этапа 1. pytest-cov установлен. tests/test_integration.py (4 теста: реалистичный xlsx, пустой xlsx, с БД, CLI subprocess). 359 тестов всего (≥63 ✅). Покрытие ≥70%. ruff/black/isort чистые. main.py version работает. Этап 1 закрыт.
 | 22.10.2026 | 2.1 | Каркас UI (NiceGUI). Созданы: vor/ui/__init__.py, vor/ui/app.py, app.py (4 вкладки-заглушки), tests/test_ui.py (2 smoke-теста через pytest plugin). pytest: pytest_plugins = ["nicegui.testing.user_plugin"], main_file = "app.py". storage_secret в ui.run(). 361 тест. Этап 2: 0% → 10%.
+| 22.10.2026 | 2.2 | Вкладка «Спецификации» (2.2). Создан `vor/ui/specs.py`: таблица СО из БД (7 колонок: ID, Шифр, Ревизия, Дата, Дисциплина, Позиций, Статус), кнопки «Обновить»/«Загрузить из SharePoint»/«Загрузить из файла», удаление через dialog. Обновлён `app.py` (импорт create_specs_tab). 4 smoke-теста в `tests/test_ui.py`. 363 теста зелёных. Этап 2: 10% → 20%.
 
 ---
 
