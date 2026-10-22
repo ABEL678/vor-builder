@@ -5,9 +5,9 @@
 > Обновляется после каждой сессии.
 
 **Версия:** 1.0
-**Дата:** 15.10.2026
+**Дата:** 21.10.2026
 **Текущий этап:** Этап 1 — Ядро без LLM
-**Текущая сессия:** 1.16 (enricher)
+**Текущая сессия:** 1.17 (excel_builder)
 
 ---
 
@@ -19,7 +19,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 1: Ядро без LLM                           │
-    │  ███████████████████░░░░   76%                  │
+    │  █████████████████████░░░   80%                  │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 2: UI на NiceGUI                          │
@@ -182,7 +182,7 @@
       - Участие в комплексном опробовании по каждой системе.
       - 2 × N строк, где N — число систем.
       - order_preserved пропускает is_pnr/is_complex.
-- [ ] **1.17.** `vor/excel_builder.py` — сборщик Excel
+- [x] **1.17.** `vor/excel_builder.py` — сборщик Excel (10 тестов).
 - [ ] **1.18.** `vor/pipeline.py` — оркестратор
 - [ ] **1.19.** `main.py` — CLI (команды `generate`, `validate`,
       `list`, `version`)
@@ -383,6 +383,7 @@
 | 20.10.2026 | 1.14 | Создан name_generator/template.py (TemplateGenerator) + tests/test_template_generator.py (18 тестов). Jinja2-шаблоны, pymorphy3 decline, support_type маппинг, has_insulation post-processing, fallback. Обновлены models.py (type_mark, material, diameter) и grouper.py (передача новых полей). |
 | 20.10.2026 | 1.15 | Создан validator.py (9 check-функций + validate) + tests/test_validator.py (30 тестов). Два реестра: _CHECKS (item-level) + _CHECKS_LIST (list-level для order_preserved). ORD-001: строгий `>`. INS-001: проверка поглощения изоляции grouper'ом. |
 | 21.10.2026 | 1.16 | Создан enricher.py (enrich_items + внутренние функции) + tests/test_enricher.py (16 тестов). ПНР на индивидуальные испытания + участие в комплексном опробовании по каждой системе (2 × N строк). order_preserved пропускает is_pnr/is_complex. Исправлен validator.py (_order_preserved: skip PNR/complex). |
+| 21.10.2026 | 1.17 | Создан excel_builder.py (build_vor + 4 вспомогательные) + tests/test_excel_builder.py (10 тестов). Сборка Excel по формату заказчика: 5 колонок, иерархия раздел→блок→позиция, пустые A/B, жирные разделители. |
 
 ---
 

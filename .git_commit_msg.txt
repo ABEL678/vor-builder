@@ -1,1 +1,1 @@
-feat: добавить валидатор (validator.py) + 30 тестов
+feat: add Excel builder (excel_builder.py) + 10 tests
