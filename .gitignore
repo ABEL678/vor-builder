@@ -83,3 +83,4 @@ docs/*
 *.swp
 COMMIT_MSG.txt
 .gitmsg*
+.git_commit_msg.txt
