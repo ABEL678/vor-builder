@@ -1,0 +1,253 @@
+"""Вкладка «Замечания» для NiceGUI-приложения.
+
+Позволяет выбрать ВОР, добавить замечание, отметить исправленным, удалить.
+
+Этап: 2.5
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from nicegui import ui
+
+from vor.db import Database
+
+# ============================================
+# КОЛОНКИ ТАБЛИЦЫ ЗАМЕЧАНИЙ
+# ============================================
+
+FEEDBACK_COLUMNS: list[dict[str, Any]] = [
+    {"name": "id", "label": "ID", "field": "id", "sortable": True},
+    {"name": "severity", "label": "Severity", "field": "severity", "sortable": True},
+    {"name": "issue_text", "label": "Текст", "field": "issue_text"},
+    {"name": "affected_rows", "label": "Строки", "field": "affected_rows"},
+    {"name": "status", "label": "Статус", "field": "status", "sortable": True},
+    {"name": "created_at", "label": "Дата", "field": "created_at"},
+    {"name": "actions", "label": "Действия", "field": "actions"},
+]
+
+# ============================================
+# МОДУЛЬНЫЕ ПЕРЕМЕННЫЕ (для доступа из callback-функций)
+# ============================================
+
+_feedback_table: ui.table | None = None
+_status_label: ui.label | None = None
+_vor_select: ui.select | None = None
+_issue_textarea: ui.textarea | None = None
+_severity_radio: ui.radio | None = None
+_rows_input: ui.input | None = None
+
+
+# ============================================
+# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+# ============================================
+
+
+def _vor_to_select_options(vors: list[dict[str, Any]]) -> dict[str, str]:
+    """Преобразовать ВОР в опции для ui.select.
+
+    Args:
+        vors: Список ВОР из db.list_vor_documents().
+
+    Returns:
+        Словарь {vor_id: "spec_code (revision, created_at)"}.
+    """
+    options: dict[str, str] = {}
+    for vor in vors:
+        label = f"{vor['spec_code']} ({vor['revision']}, {vor['created_at'] or ''})"
+        options[str(vor["id"])] = label
+    return options
+
+
+def _feedback_to_rows(feedbacks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Преобразовать замечания из БД в строки таблицы.
+
+    Args:
+        feedbacks: Список замечаний из db.list_feedback().
+
+    Returns:
+        Список словарей для ui.table.
+    """
+    rows: list[dict[str, Any]] = []
+    for fb in feedbacks:
+        # affected_rows: JSON → строка (через запятую)
+        affected = fb.get("affected_rows")
+        if isinstance(affected, list):
+            affected_str = ", ".join(str(r) for r in affected)
+        elif isinstance(affected, str):
+            affected_str = affected
+        else:
+            affected_str = "—"
+
+        # created_at: ISO → DD.MM.YYYY
+        created_at = fb.get("created_at") or ""
+        try:
+            dt = datetime.fromisoformat(str(created_at))
+            created_at = dt.strftime("%d.%m.%Y")
+        except (ValueError, TypeError):
+            created_at = str(created_at) if created_at else "—"
+
+        rows.append(
+            {
+                "id": fb["id"],
+                "severity": fb.get("severity", ""),
+                "issue_text": fb.get("issue_text", ""),
+                "affected_rows": affected_str,
+                "status": fb.get("status", "open"),
+                "created_at": created_at,
+                "actions": f"actions_{fb['id']}",
+            }
+        )
+    return rows
+
+
+def _refresh_vor_select(select: ui.select) -> None:
+    """Обновить опции выбора ВОР из БД.
+
+    Args:
+        select: Элемент ui.select для обновления.
+    """
+    with Database() as db:
+        vors = db.list_vor_documents()
+
+    options = _vor_to_select_options(vors)
+    select.options = options
+    select.update()
+
+
+def _refresh_feedback_table() -> None:
+    """Обновить таблицу замечаний для выбранного vor_id."""
+    global _feedback_table, _status_label
+
+    if _feedback_table is None:
+        return
+
+    if _vor_select is None or _vor_select.value is None:
+        _feedback_table.rows = []
+        _feedback_table.update()
+        if _status_label is not None:
+            _status_label.set_text("Выберите ВОР")
+            _status_label.update()
+        return
+
+    vor_id = _vor_select.value
+    with Database() as db:
+        feedbacks = db.list_feedback(vor_id=vor_id)
+
+    rows = _feedback_to_rows(feedbacks)
+    _feedback_table.rows = rows
+    _feedback_table.update()
+
+    if _status_label is not None:
+        _status_label.set_text(f"Найдено: {len(feedbacks)} замечаний")
+        _status_label.update()
+
+
+def _save_feedback() -> None:
+    """Сохранить новое замечание."""
+    global _issue_textarea, _severity_radio, _rows_input
+
+    if _vor_select is None or _vor_select.value is None:
+        ui.notify("Выберите ВОР", type="warning")
+        return
+
+    vor_id = _vor_select.value
+    issue_text = _issue_textarea.value or ""
+
+    if not issue_text.strip():
+        ui.notify("Введите текст замечания", type="warning")
+        return
+
+    severity = _severity_radio.value
+    rows_str = _rows_input.value or ""
+
+    affected_rows = None
+    if rows_str.strip():
+        affected_rows = [int(r.strip()) for r in rows_str.split(",") if r.strip()]
+
+    with Database() as db:
+        db.save_feedback(vor_id, issue_text, severity, affected_rows)
+
+    ui.notify("Замечание сохранено", type="positive")
+    _refresh_feedback_table()
+
+
+def _mark_fixed(feedback_id: int) -> None:
+    """Отметить замечание исправленным."""
+    with Database() as db:
+        db.mark_feedback_fixed(feedback_id)
+    ui.notify("Отмечено исправленным", type="positive")
+    _refresh_feedback_table()
+
+
+def _delete_feedback(feedback_id: int) -> None:
+    """Удалить замечание."""
+    with Database() as db:
+        db.delete_feedback(feedback_id)
+    ui.notify("Удалено", type="info")
+    _refresh_feedback_table()
+
+
+# ============================================
+# ПУБЛИЧНЫЙ ИНТЕРФЕЙС
+# ============================================
+
+
+def create_feedback_tab() -> None:
+    """Создать элементы вкладки «Замечания».
+
+    Создаёт заголовок, выбор ВОР, форму внесения замечания
+    и таблицу замечаний внутри текущего ui.tab_panel.
+
+    Форма содержит:
+    - Текст замечания (textarea).
+    - Severity (radio: critical / warning / info).
+    - Затронутые строки (input, через запятую).
+    - Кнопки «Сохранить» и «Обновить список».
+
+    Таблица показывает:
+    - ID, Severity, Текст, Строки, Статус, Дата.
+    - Кнопки «Исправлено» и «Удалить» для каждого замечания.
+    """
+    global _feedback_table, _status_label, _vor_select
+    global _issue_textarea, _severity_radio, _rows_input
+
+    # Заголовок
+    ui.label("Замечания").classes("text-h5 mt-4")
+
+    # Выбор ВОР
+    ui.label("ВОР")
+    _vor_select = ui.select(options={}).classes("w-1/2")
+
+    # Разделитель
+    ui.separator()
+
+    # Форма внесения замечания
+    ui.label("Новое замечание").classes("text-subtitle1 mt-4")
+
+    ui.label("Текст замечания")
+    _issue_textarea = ui.textarea(placeholder="Опишите замечание...").classes("w-1/2")
+
+    ui.label("Severity")
+    _severity_radio = ui.radio(
+        options=["critical", "warning", "info"],
+        value="warning",
+    ).classes("w-1/2")
+
+    ui.label("Затронутые строки (через запятую)")
+    _rows_input = ui.input(placeholder="12, 15, 18").classes("w-1/2")
+
+    with ui.row():
+        ui.button("Сохранить", on_click=_save_feedback)
+        ui.button("Обновить список", on_click=_refresh_feedback_table)
+
+    # Статус
+    _status_label = ui.label()
+
+    # Таблица замечаний
+    _feedback_table = ui.table(columns=FEEDBACK_COLUMNS, rows=[])
+
+    # Загрузить опции при инициализации
+    _refresh_vor_select(_vor_select)

@@ -61,3 +61,20 @@ async def test_validation_tab_has_controls(user):
     await user.open("/")
     await user.should_see("Спецификация")
     await user.should_see("Проверить")
+
+
+async def test_feedback_tab_exists(user):
+    """Вкладка «Замечания» отображается."""
+    await user.open("/")
+    await user.should_see("Замечания")
+
+
+async def test_feedback_tab_has_controls(user):
+    """Вкладка «Замечания» содержит элементы управления."""
+    await user.open("/")
+    await user.should_see("Новое замечание")
+    await user.should_see("Текст замечания")
+    await user.should_see("Severity")
+    await user.should_see("critical")
+    await user.should_see("warning")
+    await user.should_see("Сохранить")

@@ -479,6 +479,27 @@ class Database:
         self._conn.commit()
         return cursor.rowcount > 0
 
+    def list_vor_documents(self) -> list[dict[str, Any]]:
+        """Список всех ВОР с названием СО.
+
+        Выполняет JOIN vor_documents с specifications,
+        чтобы показать spec_code в списке.
+
+        Returns:
+            Список словарей: {id, spec_id, spec_code, revision,
+                revision_date, output_file, generator_version,
+                status, created_at}.
+        """
+        rows = self._conn.execute("""
+            SELECT vd.id, vd.spec_id, s.spec_code, vd.revision,
+                   vd.revision_date, vd.output_file,
+                   vd.generator_version, vd.status, vd.created_at
+            FROM vor_documents vd
+            JOIN specifications s ON vd.spec_id = s.id
+            ORDER BY vd.created_at DESC
+            """).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
     # ========================================
     # VOR_TRACEABILITY
     # ========================================

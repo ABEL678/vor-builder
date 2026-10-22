@@ -1,0 +1,10 @@
+feat: feedback tab 2.5 + list_vor_documents
+
+- Создан vor/ui/feedback.py: ui.select для выбора ВОР, форма
+  (textarea, radio, input), таблица замечаний, кнопки Сохранить/
+  Отметить исправленным/Удалить.
+- Добавлен db.list_vor_documents() - JOIN vor_documents + specifications.
+- Обновлён app.py: импорт create_feedback_tab + замена заглушки.
+- Добавлены 2 smoke-теста в tests/test_ui.py.
+- 369 тестов зелёных, ruff/black/isort чистые.
+- Обновлены TASKS.md (50%) и HANDOFF.md.

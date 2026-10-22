@@ -10,6 +10,7 @@ NiceGUI откроет браузер на http://localhost:8080.
 from nicegui import app
 
 from vor.ui.app import ui
+from vor.ui.feedback import create_feedback_tab
 from vor.ui.generation import create_generation_tab
 from vor.ui.specs import create_specs_tab
 from vor.ui.validation import create_validation_tab
@@ -49,7 +50,7 @@ def index():
         with ui.tab_panel("val"):
             create_validation_tab()
         with ui.tab_panel("fb"):
-            ui.markdown("## Замечания\n\nЗаглушка — задача 2.5")
+            create_feedback_tab()
 
 
 if __name__ in {"__main__", "__main__+"}:
