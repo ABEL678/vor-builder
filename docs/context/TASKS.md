@@ -19,7 +19,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 1: Ядро без LLM                           │
-    │  █████████████████████░░░   84%                  │
+    │  ██████████████████████░░   88%                  │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 2: UI на NiceGUI                          │
@@ -101,7 +101,7 @@
 
 **Цель:** генерация ВОР через CLI без UI.
 
-**Статус:** 84% (сессия 1.18 выполнена).
+**Статус:** 88% (сессия 1.19 выполнена).
 
 **Срок:** 6–8 дней.
 
@@ -193,8 +193,16 @@
       - _get_generator — фабричная функция (template/hybrid/fine_tuned).
       - Интеграция с БД: save_specification → save_vor → save_traceability_batch.
       - build_vor возвращает (Path, traceability_rows).
-- [ ] **1.19.** `main.py` — CLI (команды `generate`, `validate`,
-      `list`, `version`)
+- [x] **1.19.** `main.py` — CLI (команды `generate`, `validate`,
+      `list`, `version`) — 9 тестов.
+      - argparse subparsers: 4 команды (generate, validate, list, version).
+      - `generate`: вызывает pipeline.generate_vor(), --no-db, --output, --generator.
+      - `validate`: принимает --spec (СО), вызывает generate_vor() в памяти,
+        читает validation_errors, выводит [RESULT] PASSED/FAILED.
+      - `list`: читает БД, форматированная таблица ID/Шифр/Ревизия/Дисциплина/Дата.
+      - `version`: хардкод "0.1.0" + "template-v1.0".
+      - Обработка ошибок: VorBuilderError → код 2, общий → код 1.
+      - --verbose: глобальный флаг, включает DEBUG.
 - [ ] **1.20.** Тесты (`tests/test_*.py`, ≥63 теста)
 
 ### 3.2. Критерии готовности этапа 1
@@ -394,6 +402,7 @@
 | 21.10.2026 | 1.16 | Создан enricher.py (enrich_items + внутренние функции) + tests/test_enricher.py (16 тестов). ПНР на индивидуальные испытания + участие в комплексном опробовании по каждой системе (2 × N строк). order_preserved пропускает is_pnr/is_complex. Исправлен validator.py (_order_preserved: skip PNR/complex). |
 | 21.10.2026 | 1.17 | Создан excel_builder.py (build_vor + 4 вспомогательные) + tests/test_excel_builder.py (10 тестов). Сборка Excel по формату заказчика: 5 колонок, иерархия раздел→блок→позиция, пустые A/B, жирные разделители. |
 | 22.10.2026 | 1.18 | Создан pipeline.py (generate_vor + PipelineResult + вспомогательные) + tests/test_pipeline.py (9 тестов). Оркестратор: 8 шагов, validator ДО enricher (ПНР не проверяются), _extract_spec_code fallback, _get_generator фабрика, интеграция с БД. Обновлён excel_builder.py: build_vor возвращает (Path, traceability_rows). Обновлён test_excel_builder.py (11 тестов). |
+| 22.10.2026 | 1.19 | Создан main.py (CLI) + tests/test_main.py (9 тестов). 4 команды: generate (--spec, --discipline, --output, --generator, --no-db), validate (--spec, --discipline), list (--discipline), version. Обработка ошибок → коды возврата. loguru для логов, print для вывода. Ruff/black/isort чистые. |
 
 ---
 

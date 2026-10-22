@@ -5,7 +5,7 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 22.10.2026
-**Сессия:** 1.18 (pipeline)
+**Сессия:** 1.19 (main.py CLI)
 **Статус:** завершена
 
 ---
@@ -203,15 +203,43 @@
 
 **Этап 1, сессия 1.18 закрыта.**
 
+**Сессия 1.19** (22.10.2026, main.py — CLI):
+
+- Создан `main.py`:
+  - 4 команды через argparse subparsers: `generate`, `validate`,
+    `list`, `version`.
+  - `generate`: вызывает `pipeline.generate_vor()`, `--no-db` (опционально
+    не сохранять в БД), `--output`, `--generator`, `--spec`, `--discipline`.
+  - `validate`: принимает `--spec` (СО, не ВОР — парсера ВОР нет),
+    вызывает `generate_vor(output_path=None, db_path=None)`, читает
+    `result.validation_errors`, выводит `[RESULT] PASSED` / `FAILED`.
+  - `list`: читает БД через `db.list_specifications()`, форматированная
+    таблица (ID | Шифр | Ревизия | Дисциплина | Дата).
+  - `version`: хардкод `"0.1.0"` + `"template-v1.0"`.
+  - Обработка ошибок: `VorBuilderError` → код 2, `FileNotFoundError` → 2,
+    общий → 1. `ValidationFailedError` → 3.
+  - `--verbose` — глобальный флаг (до команды), включает DEBUG.
+  - loguru для логов, print для вывода результата.
+- Создан `tests/test_main.py` — 9 тестов (subprocess).
+  - version_contains_name, list_no_db, generate_missing_file,
+    generate_help, no_command_exits_1, validate_missing_file,
+    generate_generator_hybrid, validate_discipline_arg,
+    generate_no_db_flag.
+- Форматирование: black + isort.
+- Линтинг: ruff check — все проверки пройдены.
+- Тесты: pytest — 9/9 зелёных.
+
+**Этап 1, сессия 1.19 закрыта.**
+
 ---
 
 ## 2. Что дальше
 
 **Этап 1. Ядро без LLM** (срок: 6–8 дней).
 
-Прогресс: этап 0 — 100%, этап 1 — 84%.
+Прогресс: этап 0 — 100%, этап 1 — 88%.
 
-**Следующая сессия:** 1.19 — main.py (CLI).
+**Следующая сессия:** 1.20 — тесты (дополнительные, если нужны).
 
 ---
 
@@ -235,7 +263,7 @@
 16. [x] **1.16.** `vor/enricher.py` — обогатитель (16 тестов).
 17. [x] **1.17.** `vor/excel_builder.py` — сборщик Excel.
 18. [x] **1.18.** `vor/pipeline.py` — оркестратор.
-19. [ ] **1.19.** `main.py` — CLI.
+19. [x] **1.19.** `main.py` — CLI (9 тестов).
 20. [ ] **1.20.** Тесты (≥63 теста).
 
 Полный список — в `docs/context/TASKS.md`, раздел 3.
