@@ -17,7 +17,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from vor.exceptions import ClassificationError, SpecParseError
+from vor.exceptions import SpecParseError
 from vor.models import Discipline, Severity, ValidationError, WorkItem, WorkType
 from vor.name_generator import TemplateGenerator
 from vor.pipeline import (

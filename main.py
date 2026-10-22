@@ -137,9 +137,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
         for err in result.validation_errors:
             print(f"[{err.severity.upper()}] {err.message}")  # noqa: T201
 
-    print(  # noqa: T201
-        f"Итого: {critical} critical, {warning} warning, {info} info"
-    )
+    print(f"Итого: {critical} critical, {warning} warning, {info} info")  # noqa: T201
 
     if critical > 0:
         print("[RESULT] FAILED")  # noqa: T201
@@ -277,6 +275,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     """Точка входа CLI."""
+    # UTF-8 для Windows console
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+
     parser = build_parser()
     args = parser.parse_args()
 

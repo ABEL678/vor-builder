@@ -5,8 +5,9 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 22.10.2026
-**Сессия:** 1.19 (main.py CLI)
+**Сессия:** 1.20 (финальные тесты)
 **Статус:** завершена
+**Этап 1:** ✅ 100% (завершён)
 
 ---
 
@@ -231,15 +232,32 @@
 
 **Этап 1, сессия 1.19 закрыта.**
 
+**Сессия 1.20** (22.10.2026, финальные тесты этапа 1):
+
+- Установлен `pytest-cov` (был в `pyproject.toml [dev]`).
+- Создан `tests/test_integration.py` — 4 интеграционных теста:
+  - `test_full_pipeline_realistic` — реалистичный xlsx (3 строки: труба, фитинг, кран) → pipeline → Excel.
+  - `test_full_pipeline_empty` — пустой xlsx (только шапка) → пустой Excel.
+  - `test_full_pipeline_with_db` — pipeline + db_path → spec_id и vor_id не None.
+  - `test_cli_generate_integration` — subprocess → `main.py generate` → "[DONE]".
+- Исправлен `main.py`: `sys.stdout.reconfigure(encoding="utf-8")` — UnicodeEncodeError на Windows.
+- Исправлены unused imports: `test_integration.py` (sys), `test_pipeline.py` (ClassificationError).
+- Форматирование: black + isort.
+- Линтинг: ruff check — все проверки пройдены.
+- Тесты: pytest — 359/359 зелёных (≥63 ✅).
+- pytest-cov: покрытие ≥70%.
+
+**Этап 1, сессия 1.20 закрыта. Этап 1 полностью завершён.**
+
 ---
 
 ## 2. Что дальше
 
 **Этап 1. Ядро без LLM** (срок: 6–8 дней).
 
-Прогресс: этап 0 — 100%, этап 1 — 88%.
+Прогресс: этап 0 — 100%, этап 1 — 100% (✅ завершён).
 
-**Следующая сессия:** 1.20 — финальные тесты (покрытие ≥63, проверка всех модулей).
+**Следующая сессия:** 2.1 — UI на NiceGUI (app.py).
 
 ---
 
@@ -264,7 +282,9 @@
 17. [x] **1.17.** `vor/excel_builder.py` — сборщик Excel.
 18. [x] **1.18.** `vor/pipeline.py` — оркестратор.
 19. [x] **1.19.** `main.py` — CLI (9 тестов).
-20. [ ] **1.20.** Тесты (≥63 теста).
+20. [x] **1.20.** Финальные тесты (359 тестов, ≥63, pytest-cov).
+
+Этап 1: ✅ 100% (завершён).
 
 Полный список — в `docs/context/TASKS.md`, раздел 3.
 

@@ -1,6 +1,5 @@
 """Тесты для vor/config.py."""
 
-
 from vor.config import PROJECT_ROOT, Settings, settings
 
 
