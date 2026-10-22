@@ -380,6 +380,28 @@
 - Этап 2: 40% → 50%.
 
 **Этап 2, сессия 2.5 закрыта.**
+**Сессия 2.6** (22.10.2026, долгоживущее состояние):
+
+- Создан `vor/ui/state.py`:
+  - Обёртка над `app.storage.user` с fallback через try/except
+    + _fallback dict (module-level).
+  - API: get_selected_spec, save_selected_spec,
+    get_selected_vor, save_selected_vor,
+    get_generator_type (default "template"), save_generator_type,
+    clear.
+  - Ключи — константы KEY_SELECTED_SPEC, KEY_SELECTED_VOR, KEY_GENERATOR_TYPE.
+  - Fallback: вне NiceGUI — _fallback dict (реально хранит значения).
+  - Приведение типов: int↔str для spec/vor, str для generator.
+- Подключён state в generation.py (selected_spec + generator_type),
+  validation.py (selected_spec), feedback.py (selected_vor).
+- specs.py — только docstring: нет выбора СО.
+- `tests/test_ui_state.py` — 8 юнит-тестов (все проверяют работу обёртки).
+- `tests/test_ui.py` — 2 smoke-теста (отсутствие ошибок при наличии state).
+- 379 тестов всего.
+- Этап 2: 50% → 60%.
+
+**Этап 2, сессия 2.6 закрыта.**
+
 
 ---
 
@@ -389,9 +411,9 @@
 
 Прогресс: этап 0 — 100%, этап 1 — 100% (✅ завершён).
 
-**Следующая сессия:** 2.6 — долгоживущее состояние (`app.storage.user`).
+**Следующая сессия:** 2.7 — AG Grid.
 
-**Прогресс этапа 2:** 50% (2.1 + 2.2 + 2.3 + 2.4 + 2.5 завершены).
+**Прогресс этапа 2:** 60% (2.1 + 2.2 + 2.3 + 2.4 + 2.5 + 2.6 завершены).
 
 ---
 

@@ -13,6 +13,29 @@ from typing import Any
 from nicegui import ui
 
 from vor.db import Database
+from vor.ui.state import (
+    get_selected_vor,
+    is_restoring,
+    safe_set,
+    save_selected_vor,
+)
+
+# ============================================
+# ОБРАБОТЧИК on_change
+# ============================================
+
+
+def _on_vor_change(e) -> None:
+    """Сохранить selected_vor при изменении ui.select.
+
+    Args:
+        e: Событие изменения select.
+    """
+    if is_restoring():
+        return
+    if e.value is not None:
+        save_selected_vor(int(e.value))
+
 
 # ============================================
 # КОЛОНКИ ТАБЛИЦЫ ЗАМЕЧАНИЙ
@@ -106,6 +129,8 @@ def _feedback_to_rows(feedbacks: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _refresh_vor_select(select: ui.select) -> None:
     """Обновить опции выбора ВОР из БД.
 
+    Восстанавливает selected_vor из state после загрузки опций.
+
     Args:
         select: Элемент ui.select для обновления.
     """
@@ -115,6 +140,11 @@ def _refresh_vor_select(select: ui.select) -> None:
     options = _vor_to_select_options(vors)
     select.options = options
     select.update()
+
+    # Восстановить selected_vor из state
+    saved_vor = get_selected_vor()
+    if saved_vor is not None and str(saved_vor) in select.options:
+        safe_set(select, saved_vor)
 
 
 def _refresh_feedback_table() -> None:
@@ -201,6 +231,8 @@ def create_feedback_tab() -> None:
     Создаёт заголовок, выбор ВОР, форму внесения замечания
     и таблицу замечаний внутри текущего ui.tab_panel.
 
+    Восстанавливает selected_vor из state.
+
     Форма содержит:
     - Текст замечания (textarea).
     - Severity (radio: critical / warning / info).
@@ -220,6 +252,9 @@ def create_feedback_tab() -> None:
     # Выбор ВОР
     ui.label("ВОР")
     _vor_select = ui.select(options={}).classes("w-1/2")
+
+    # Обработчик события
+    _vor_select.on_value_change(_on_vor_change)
 
     # Разделитель
     ui.separator()

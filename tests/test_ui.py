@@ -78,3 +78,25 @@ async def test_feedback_tab_has_controls(user):
     await user.should_see("critical")
     await user.should_see("warning")
     await user.should_see("Сохранить")
+
+
+async def test_generation_tab_loads_with_saved_state(user):
+    """Вкладка «Генерация ВОР» загружается без ошибок.
+
+    Примечание: полноценное восстановление между перезапусками
+    проверяется вручную (закрыть приложение, открыть снова).
+    Автотест проверяет только отсутствие ошибок при открытии вкладки.
+    """
+    await user.open("/")
+    await user.should_see("Генерация ВОР")
+
+
+async def test_feedback_tab_loads_with_saved_state(user):
+    """Вкладка «Замечания» загружается без ошибок.
+
+    Примечание: полноценное восстановление между перезапусками
+    проверяется вручную. Автотест проверяет только отсутствие ошибок
+    при открытии вкладки.
+    """
+    await user.open("/")
+    await user.should_see("Замечания")

@@ -1,0 +1,180 @@
+"""Обёртка над app.storage.user для долгоживущего состояния UI.
+
+Сохраняет и восстанавливает:
+- Выбранная спецификация (selected_spec).
+- Выбранная ВОР (selected_vor).
+- Тип генератора (generator_type).
+
+Fallback: при недоступности app.storage.user (вне NiceGUI-контекста)
+значения хранятся в модульном dict _fallback.
+
+Приведение типов:
+- selected_spec / selected_vor: int (публичный API) ↔ str (storage).
+- generator_type: str как есть.
+
+Этап: 2.6
+"""
+
+from __future__ import annotations
+
+import contextlib
+from typing import Any
+
+from nicegui import app
+
+# ============================================
+# КОНСТАНТЫ-КЛЮЧИ
+# ============================================
+
+KEY_SELECTED_SPEC = "selected_spec"
+KEY_SELECTED_VOR = "selected_vor"
+KEY_GENERATOR_TYPE = "generator_type"
+
+# ============================================
+# FALLBACK STORAGE
+# ============================================
+
+# Module-level fallback — РЕАЛЬНО хранит значения.
+# Используется, когда app.storage.user недоступен
+# (вне NiceGUI-контекста) или инициализирован.
+_fallback: dict[str, Any] = {
+    KEY_GENERATOR_TYPE: "template",
+}
+
+# ============================================
+# ВНУТРЕННИЕ ФУНКЦИИ
+# ============================================
+
+
+def _get(key: str, default: Any = None) -> Any:
+    """Прочитать значение из storage или fallback.
+
+    Args:
+        key: Ключ хранилища.
+        default: Значение по умолчанию.
+
+    Returns:
+        Значение из app.storage.user или _fallback.
+    """
+    try:
+        return app.storage.user.get(key, default)
+    except (RuntimeError, AttributeError):
+        return _fallback.get(key, default)
+
+
+def _set(key: str, value: Any) -> None:
+    """Записать значение в storage или fallback.
+
+    Args:
+        key: Ключ хранилища.
+        value: Значение для сохранения.
+    """
+    try:
+        app.storage.user[key] = value
+    except (RuntimeError, AttributeError):
+        _fallback[key] = value
+
+
+# ============================================
+# ФЛАГ RESTORE (для подавления on_change)
+# ============================================
+
+_restoring: dict[str, bool] = {}
+
+
+def is_restoring() -> bool:
+    """Проверить, находится ли код в фазе restore.
+
+    Returns:
+        True, если set_value вызван из restore-логики.
+    """
+    return bool(_restoring.get("active"))
+
+
+def safe_set(select: Any, value: Any) -> None:
+    """Установить значение UI-элемента, подавляя on_change.
+
+    Args:
+        select: UI-элемент (ui.select).
+        value: Значение для установки.
+    """
+    _restoring["active"] = True
+    try:
+        select.set_value(value)
+        select.update()
+    finally:
+        _restoring["active"] = False
+
+
+# ============================================
+# ПУБЛИЧНЫЙ API
+# ============================================
+
+
+def get_selected_spec() -> int | None:
+    """Восстановить ID выбранной спецификации.
+
+    Returns:
+        ID спецификации или None, если не сохранено.
+    """
+    value = _get(KEY_SELECTED_SPEC)
+    if value is None:
+        return None
+    return int(value)
+
+
+def save_selected_spec(spec_id: int | None) -> None:
+    """Сохранить ID выбранной спецификации.
+
+    Args:
+        spec_id: ID спецификации или None.
+    """
+    _set(KEY_SELECTED_SPEC, str(spec_id) if spec_id is not None else None)
+
+
+def get_selected_vor() -> int | None:
+    """Восстановить ID выбранной ВОР.
+
+    Returns:
+        ID ВОР или None, если не сохранено.
+    """
+    value = _get(KEY_SELECTED_VOR)
+    if value is None:
+        return None
+    return int(value)
+
+
+def save_selected_vor(vor_id: int | None) -> None:
+    """Сохранить ID выбранной ВОР.
+
+    Args:
+        vor_id: ID ВОР или None.
+    """
+    _set(KEY_SELECTED_VOR, str(vor_id) if vor_id is not None else None)
+
+
+def get_generator_type() -> str:
+    """Восстановить тип генератора.
+
+    Returns:
+        Тип генератора ("template" или "hybrid").
+        По умолчанию "template".
+    """
+    return _get(KEY_GENERATOR_TYPE, "template")
+
+
+def save_generator_type(generator_type: str) -> None:
+    """Сохранить тип генератора.
+
+    Args:
+        generator_type: Тип генератора ("template" | "hybrid").
+    """
+    _set(KEY_GENERATOR_TYPE, generator_type)
+
+
+def clear() -> None:
+    """Очистить всё состояние (storage + fallback)."""
+    with contextlib.suppress(RuntimeError, AttributeError):
+        app.storage.user.clear()
+    _fallback.clear()
+    _fallback[KEY_GENERATOR_TYPE] = "template"

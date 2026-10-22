@@ -1,0 +1,119 @@
+"""Юнит-тесты для vor/ui/state.py.
+
+Проверяют работу обёртки над app.storage.user:
+- roundtrip save → get
+- default значения
+- clear
+- fallback при недоступном storage
+
+Этап: 2.6
+"""
+
+import pytest
+
+from vor.ui import state as state_mod
+from vor.ui.state import (
+    KEY_GENERATOR_TYPE,
+    KEY_SELECTED_SPEC,
+    KEY_SELECTED_VOR,
+    clear,
+    get_generator_type,
+    get_selected_spec,
+    get_selected_vor,
+    save_generator_type,
+    save_selected_spec,
+    save_selected_vor,
+)
+
+
+@pytest.fixture(autouse=True)
+def _clear_state():
+    """Очистить state до и после каждого теста."""
+    clear()
+    yield
+    clear()
+
+
+def test_set_get_roundtrip():
+    """save_selected_spec(42) → get_selected_spec() == 42."""
+    save_selected_spec(42)
+    assert get_selected_spec() == 42
+
+
+def test_selected_spec_default_none():
+    """get_selected_spec() без сохранения возвращает None."""
+    assert get_selected_spec() is None
+
+
+def test_generator_type_default_template():
+    """get_generator_type() без сохранения возвращает 'template'."""
+    assert get_generator_type() == "template"
+
+
+def test_save_selected_spec_none():
+    """save_selected_spec(None) → get_selected_spec() is None."""
+    save_selected_spec(42)
+    save_selected_spec(None)
+    assert get_selected_spec() is None
+
+
+def test_clear_resets_to_default():
+    """clear() сбрасывает все значения к default."""
+    save_selected_spec(99)
+    save_selected_vor(7)
+    save_generator_type("hybrid")
+    clear()
+    assert get_selected_spec() is None
+    assert get_selected_vor() is None
+    assert get_generator_type() == "template"
+
+
+def test_selected_vor_roundtrip():
+    """save_selected_vor(7) → get_selected_vor() == 7."""
+    save_selected_vor(7)
+    assert get_selected_vor() == 7
+
+
+def test_fallback_stores_values_when_storage_unavailable(monkeypatch):
+    """_fallback реально хранит значения, когда storage недоступен.
+
+    Monkeypatchит app.storage.user на заглушку, которая бросает
+    RuntimeError, проверяет что save/get работают через _fallback.
+    """
+
+    class _BrokenStorage:
+        """Заглушка, которая бросает RuntimeError на любом действии."""
+
+        @staticmethod
+        def get(*_args, **_kwargs):
+            raise RuntimeError("unavailable")
+
+        @staticmethod
+        def __setitem__(*_args, **_kwargs):
+            raise RuntimeError("unavailable")
+
+        @staticmethod
+        def clear(*_args, **_kwargs):
+            raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(
+        state_mod.app,
+        "storage",
+        type("S", (), {"user": _BrokenStorage()})(),
+    )
+
+    save_selected_spec(42)
+    assert get_selected_spec() == 42
+
+    save_selected_vor(7)
+    assert get_selected_vor() == 7
+
+    save_generator_type("hybrid")
+    assert get_generator_type() == "hybrid"
+
+
+def test_keys_are_constants():
+    """Константы KEY_* определены и не пустые."""
+    assert KEY_SELECTED_SPEC
+    assert KEY_SELECTED_VOR
+    assert KEY_GENERATOR_TYPE

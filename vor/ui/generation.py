@@ -11,11 +11,48 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from nicegui import app, ui
+from nicegui import ui
 
 from vor.db import Database
 from vor.models import WorkItem
 from vor.pipeline import generate_vor
+from vor.ui.state import (
+    get_generator_type,
+    get_selected_spec,
+    is_restoring,
+    safe_set,
+    save_generator_type,
+    save_selected_spec,
+)
+
+# ============================================
+# ОБРАБОТЧИКИ on_change (вынесены для замыканий)
+# ============================================
+
+
+def _on_spec_change(e) -> None:
+    """Сохранить selected_spec при изменении ui.select.
+
+    Args:
+        e: Событие изменения значения select.
+    """
+    if is_restoring():
+        return
+    if e.value is not None:
+        save_selected_spec(int(e.value))
+
+
+def _on_generator_change(e) -> None:
+    """Сохранить generator_type при изменении ui.radio.
+
+    Args:
+        e: Событие изменения radio.
+    """
+    if is_restoring():
+        return
+    if e.value is not None:
+        save_generator_type(_map_radio_to_generator(e.value))
+
 
 # ============================================
 # КОЛОНКИ ТАБЛИЦЫ РЕЗУЛЬТАТОВ
@@ -108,6 +145,7 @@ def create_generation_tab() -> None:
     кнопку генерации, таблицу результатов и кнопку скачивания
     внутри текущего ui.tab_panel.
 
+    Восстанавливает selected_spec и generator_type из state.
     Кнопка «Скачать XLSX» — placeholder (реализация в 2.9).
     """
     global _result_table, _status_label
@@ -127,6 +165,14 @@ def create_generation_tab() -> None:
         options=["Шаблоны", "Гибрид"],
         value="Шаблоны",
     ).classes("w-1/2")
+
+    # Восстановить generator_type из state
+    saved_gen = get_generator_type()
+    safe_set(generator_radio, "Шаблоны" if saved_gen == "template" else "Гибрид")
+
+    # Обработчики событий
+    spec_select.on_value_change(_on_spec_change)
+    generator_radio.on_value_change(_on_generator_change)
 
     # Кнопка «Сгенерировать»
     ui.button(
@@ -152,6 +198,8 @@ def create_generation_tab() -> None:
 def _refresh_spec_select(select: ui.select) -> None:
     """Обновить опции выбора спецификации из БД.
 
+    Восстанавливает selected_spec из state после загрузки опций.
+
     Args:
         select: Элемент ui.select для обновления.
     """
@@ -161,6 +209,11 @@ def _refresh_spec_select(select: ui.select) -> None:
     options = _specs_to_select_options(specs)
     select.options = options
     select.update()
+
+    # Восстановить selected_spec из state
+    saved_spec = get_selected_spec()
+    if saved_spec is not None and str(saved_spec) in options:
+        safe_set(select, saved_spec)
 
 
 async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
@@ -178,9 +231,6 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
     if spec_id is None:
         ui.notify("Выберите спецификацию", type="warning")
         return
-
-    # Сохранить выбор генератора
-    app.storage.user["generator_type"] = generator_type
 
     # Получить данные спецификации
     with Database() as db:

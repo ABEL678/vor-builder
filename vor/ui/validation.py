@@ -11,10 +11,34 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from nicegui import app, ui
+from nicegui import ui
 
 from vor.db import Database
 from vor.pipeline import generate_vor
+from vor.ui.state import (
+    get_generator_type,
+    get_selected_spec,
+    is_restoring,
+    safe_set,
+    save_selected_spec,
+)
+
+# ============================================
+# ОБРАБОТЧИК on_change
+# ============================================
+
+
+def _on_spec_change(e) -> None:
+    """Сохранить selected_spec при изменении ui.select.
+
+    Args:
+        e: Событие изменения select.
+    """
+    if is_restoring():
+        return
+    if e.value is not None:
+        save_selected_spec(int(e.value))
+
 
 # ============================================
 # КОЛОНКИ ТАБЛИЦЫ ОШИБОК ВАЛИДАЦИИ
@@ -68,13 +92,17 @@ def _validation_errors_to_rows(errors: list) -> list[dict[str, Any]]:
     """
     rows: list[dict[str, Any]] = []
     for err in errors:
-        row_ids = ", ".join(str(r) for r in err.source_row_ids) if err.source_row_ids else "—"
-        rows.append({
-            "row": row_ids,
-            "rule_id": err.rule_id,
-            "severity": err.severity.value,
-            "message": err.message,
-        })
+        row_ids = (
+            ", ".join(str(r) for r in err.source_row_ids) if err.source_row_ids else "—"
+        )
+        rows.append(
+            {
+                "row": row_ids,
+                "rule_id": err.rule_id,
+                "severity": err.severity.value,
+                "message": err.message,
+            }
+        )
     return rows
 
 
@@ -89,6 +117,7 @@ def create_validation_tab() -> None:
     Создаёт заголовок, выбор спецификации, кнопку «Проверить»,
     статус, таблицу ошибок валидации внутри текущего ui.tab_panel.
 
+    Восстанавливает selected_spec из state.
     По кнопке «Проверить» вызывает pipeline.generate_vor() в фоне
     и отображает ошибки валидации в таблице.
     """
@@ -100,6 +129,9 @@ def create_validation_tab() -> None:
     # Выбор спецификации
     ui.label("Спецификация")
     spec_select = ui.select(options={}).classes("w-1/2")
+
+    # Обработчик события
+    spec_select.on_value_change(_on_spec_change)
 
     # Кнопка «Проверить»
     async def on_check_click() -> None:
@@ -120,6 +152,8 @@ def create_validation_tab() -> None:
 def _refresh_spec_select(select: ui.select) -> None:
     """Обновить опции выбора спецификации из БД.
 
+    Восстанавливает selected_spec из state после загрузки опций.
+
     Args:
         select: Элемент ui.select для обновления.
     """
@@ -129,6 +163,11 @@ def _refresh_spec_select(select: ui.select) -> None:
     options = _specs_to_select_options(specs)
     select.options = options
     select.update()
+
+    # Восстановить selected_spec из state
+    saved_spec = get_selected_spec()
+    if saved_spec is not None and str(saved_spec) in select.options:
+        safe_set(select, saved_spec)
 
 
 async def _check_validation(spec_id: int | None) -> None:
@@ -168,7 +207,7 @@ async def _check_validation(spec_id: int | None) -> None:
             discipline=spec["discipline"],
             spec_code=spec["spec_code"],
             revision=spec["revision"],
-            generator_type=app.storage.user.get("generator_type", "template"),
+            generator_type=get_generator_type(),
             db_path=None,  # не сохраняем в БД
             output_path=None,  # не сохраняем Excel
         )
@@ -191,8 +230,12 @@ async def _check_validation(spec_id: int | None) -> None:
 
     # Уведомление с итогом
     if result.validation_errors:
-        critical = sum(1 for e in result.validation_errors if e.severity.value == "critical")
-        warnings = sum(1 for e in result.validation_errors if e.severity.value == "warning")
+        critical = sum(
+            1 for e in result.validation_errors if e.severity.value == "critical"
+        )
+        warnings = sum(
+            1 for e in result.validation_errors if e.severity.value == "warning"
+        )
         ui.notify(
             f"Валидация: {critical} critical, {warnings} warning",
             type="warning" if critical else "info",
