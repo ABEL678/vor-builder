@@ -1,1 +1,1 @@
-feat: add Excel builder (excel_builder.py) + 10 tests
+chore: remove .git_commit_msg.txt artifact
