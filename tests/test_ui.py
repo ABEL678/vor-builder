@@ -31,3 +31,20 @@ async def test_specs_tab_has_buttons(user):
     await user.should_see("Обновить")
     await user.should_see("Загрузить из SharePoint")
     await user.should_see("Загрузить из файла")
+
+
+async def test_generation_tab_exists(user):
+    """Вкладка «Генерация ВОР» отображается."""
+    await user.open("/")
+    await user.should_see("Генерация ВОР")
+
+
+async def test_generation_tab_has_controls(user):
+    """Вкладка «Генерация ВОР» содержит элементы управления."""
+    await user.open("/")
+    await user.should_see("Спецификация")
+    await user.should_see("Генератор")
+    await user.should_see("Шаблоны")
+    await user.should_see("Гибрид")
+    await user.should_see("Сгенерировать")
+    await user.should_see("Скачать XLSX")

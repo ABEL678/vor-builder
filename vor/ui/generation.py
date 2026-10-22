@@ -1,0 +1,239 @@
+"""Вкладка «Генерация ВОР» для NiceGUI-приложения.
+
+Позволяет выбрать спецификацию из БД, выбрать тип генератора
+и запустить генерацию ВОР через pipeline.
+
+Этап: 2.3
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from nicegui import app, ui
+
+from vor.db import Database
+from vor.models import WorkItem
+from vor.pipeline import generate_vor
+
+# ============================================
+# КОЛОНКИ ТАБЛИЦЫ РЕЗУЛЬТАТОВ
+# ============================================
+
+RESULT_COLUMNS: list[dict[str, Any]] = [
+    {"name": "index", "label": "№", "field": "index", "sortable": True},
+    {"name": "work_name", "label": "Наименование", "field": "work_name"},
+    {"name": "unit", "label": "Ед.", "field": "unit"},
+    {"name": "quantity", "label": "Кол-во", "field": "quantity"},
+    {"name": "source_ids", "label": "Источник", "field": "source_row_ids"},
+]
+
+
+# ============================================
+# МОДУЛЬНЫЕ ПЕРЕМЕННЫЕ (для доступа из async-функций)
+# ============================================
+
+_result_table: ui.table | None = None
+_status_label: ui.label | None = None
+
+
+# ============================================
+# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+# ============================================
+
+
+def _map_radio_to_generator(radio_value: str) -> str:
+    """Преобразовать значение radio в тип генератора.
+
+    Args:
+        radio_value: Значение radio ("Шаблоны" | "Гибрид").
+
+    Returns:
+        Тип генератора ("template" | "hybrid").
+    """
+    if radio_value == "Шаблоны":
+        return "template"
+    return "hybrid"
+
+
+def _specs_to_select_options(specs: list[dict[str, Any]]) -> dict[str, str]:
+    """Преобразовать спецификации в опции для ui.select.
+
+    Args:
+        specs: Список спецификаций из db.list_specifications().
+
+    Returns:
+        Словарь {spec_id: "spec_code (revision, discipline)"}.
+    """
+    options: dict[str, str] = {}
+    for spec in specs:
+        label = f"{spec['spec_code']} ({spec['revision']}, {spec['discipline']})"
+        options[str(spec["id"])] = label
+    return options
+
+
+def _work_items_to_rows(items: list[WorkItem]) -> list[dict[str, Any]]:
+    """Преобразовать WorkItem в строки таблицы.
+
+    Args:
+        items: Список WorkItem из pipeline.
+
+    Returns:
+        Список словарей для ui.table.
+    """
+    rows: list[dict[str, Any]] = []
+    for i, item in enumerate(items):
+        rows.append(
+            {
+                "index": i + 1,
+                "work_name": item.work_name,
+                "unit": item.unit,
+                "quantity": item.quantity,
+                "source_row_ids": ", ".join(str(r) for r in item.source_row_ids),
+            }
+        )
+    return rows
+
+
+# ============================================
+# ПУБЛИЧНЫЙ ИНТЕРФЕЙС
+# ============================================
+
+
+def create_generation_tab() -> None:
+    """Создать элементы вкладки «Генерация ВОР».
+
+    Создаёт заголовок, выбор спецификации, выбор генератора,
+    кнопку генерации, таблицу результатов и кнопку скачивания
+    внутри текущего ui.tab_panel.
+
+    Кнопка «Скачать XLSX» — placeholder (реализация в 2.9).
+    """
+    global _result_table, _status_label
+
+    # Заголовок
+    ui.label("Генерация ВОР").classes("text-h5 mt-4")
+
+    # Выбор спецификации
+    ui.label("Спецификация")
+    spec_select = ui.select(
+        options={},
+    ).classes("w-1/2")
+
+    # Выбор генератора
+    ui.label("Генератор")
+    generator_radio = ui.radio(
+        options=["Шаблоны", "Гибрид"],
+        value="Шаблоны",
+    ).classes("w-1/2")
+
+    # Кнопка «Сгенерировать»
+    ui.button(
+        "Сгенерировать",
+        on_click=lambda: _generate_vor(
+            spec_select.value, _map_radio_to_generator(generator_radio.value)
+        ),
+    )
+
+    # Статус
+    _status_label = ui.label()
+
+    # Таблица результатов
+    _result_table = ui.table(columns=RESULT_COLUMNS, rows=[])
+
+    # Кнопка «Скачать XLSX» — placeholder
+    ui.button("Скачать XLSX", on_click=lambda: ui.notify("Будет в 2.9"))
+
+    # Загрузить опции при инициализации
+    _refresh_spec_select(spec_select)
+
+
+def _refresh_spec_select(select: ui.select) -> None:
+    """Обновить опции выбора спецификации из БД.
+
+    Args:
+        select: Элемент ui.select для обновления.
+    """
+    with Database() as db:
+        specs = db.list_specifications()
+
+    options = _specs_to_select_options(specs)
+    select.options = options
+    select.update()
+
+
+async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
+    """Сгенерировать ВОР по выбранной спецификации.
+
+    Вызывает pipeline.generate_vor() через asyncio.to_thread,
+    чтобы не блокировать UI.
+
+    Args:
+        spec_id: ID выбранной спецификации.
+        generator_type: Тип генератора ("template" | "hybrid").
+    """
+    global _result_table, _status_label
+
+    if spec_id is None:
+        ui.notify("Выберите спецификацию", type="warning")
+        return
+
+    # Сохранить выбор генератора
+    app.storage.user["generator_type"] = generator_type
+
+    # Получить данные спецификации
+    with Database() as db:
+        spec = db.get_specification(spec_id)
+
+    if spec is None:
+        ui.notify(f"Спецификация ID={spec_id} не найдена", type="negative")
+        return
+
+    if not spec.get("source_file"):
+        ui.notify("СО не имеет source_file (этап 3)", type="warning")
+        return
+
+    # Показать индикатор загрузки
+    with ui.card().classes("w-full mt-4"):
+        ui.markdown("**Генерация...**").classes("text-subtitle2")
+        ui.spinner()
+
+    try:
+        result = await asyncio.to_thread(
+            generate_vor,
+            spec_path=spec["source_file"],
+            discipline=spec["discipline"],
+            spec_code=spec["spec_code"],
+            revision=spec["revision"],
+            generator_type=generator_type,
+            db_path=None,
+        )
+    except Exception as e:
+        ui.notify(f"Ошибка: {e}", type="negative")
+        return
+
+    # Обновить таблицу результатов
+    if _result_table is not None:
+        rows = _work_items_to_rows(result.work_items)
+        _result_table.rows = rows
+        _result_table.update()
+
+    # Показать статус
+    if _status_label is not None:
+        _status_label.set_text(
+            f"Готово: {len(result.work_items)} позиций, "
+            f"{len(result.validation_errors)} ошибок валидации"
+        )
+        _status_label.update()
+
+    # Уведомление о валидации
+    if result.validation_errors:
+        critical = sum(1 for e in result.validation_errors if e.severity == "critical")
+        warnings = sum(1 for e in result.validation_errors if e.severity == "warning")
+        ui.notify(
+            f"Валидация: {critical} critical, {warnings} warning",
+            type="warning" if critical else "info",
+        )
+    else:
+        ui.notify("ВОР успешно сгенерирована", type="positive")
