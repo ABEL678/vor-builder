@@ -61,7 +61,7 @@ def build_vor(
     revision: str,
     date_str: str | None = None,
     output_path: Path | str = "data/output/ВОР.xlsx",
-) -> Path:
+) -> tuple[Path, list[tuple[int, int]]]:
     """Собрать Excel-файл ВОР из списка WorkItem.
 
     Создаёт xlsx-файл с шапкой документа, заголовками колонок
@@ -75,7 +75,9 @@ def build_vor(
         output_path: Путь сохранения xlsx.
 
     Returns:
-        Путь к созданному файлу.
+        Кортеж (путь к созданному файлу, traceability_rows).
+        traceability_rows = [(vor_row, spec_row_id), ...]
+        где vor_row — реальная строка в Excel (с учётом разделителей).
 
     Raises:
         FileNotFoundError: Если не удалось создать файл.
@@ -100,14 +102,14 @@ def build_vor(
 
     _apply_header(ws, spec_code, revision, date_str)
     _apply_column_headers(ws)
-    _apply_data(ws, items)
+    traceability_rows = _apply_data(ws, items)
     _apply_formatting(ws)
 
     wb.save(str(output_path))
 
     logger.info("Excel-файл сохранён: {}", output_path)
 
-    return output_path
+    return output_path, traceability_rows
 
 
 def _apply_header(ws, spec_code: str, revision: str, date_str: str) -> None:
@@ -143,7 +145,7 @@ def _apply_column_headers(ws) -> None:
         cell.alignment = _CENTER_ALIGN
 
 
-def _apply_data(ws, items: list[WorkItem]) -> None:
+def _apply_data(ws, items: list[WorkItem]) -> list[tuple[int, int]]:
     """Записать данные (строки 5+) с иерархией раздел→блок→позиция.
 
     Группирует WorkItem по (system, block) в порядке первого появления.
@@ -152,10 +154,16 @@ def _apply_data(ws, items: list[WorkItem]) -> None:
     Args:
         ws: Рабочий лист openpyxl.
         items: Список WorkItem.
+
+    Returns:
+        Список traceability: [(vor_row, spec_row_id), ...]
+        где vor_row — реальная строка в Excel (с учётом разделителей).
     """
     if not items:
         logger.info("_apply_data: пустой список, пропуск")
-        return
+        return []
+
+    traceability_rows: list[tuple[int, int]] = []
 
     # Определяем порядок групп (system, block) по первому появлению
     groups: dict[tuple[str, str | None], list[WorkItem]] = {}
@@ -200,9 +208,16 @@ def _apply_data(ws, items: list[WorkItem]) -> None:
             ws.cell(row=row, column=3, value=item.work_name)
             ws.cell(row=row, column=4, value=item.unit)
             ws.cell(row=row, column=5, value=item.quantity)
+
+            # Сохраняем прослеживаемость для каждой source_row_id
+            for spec_row_id in item.source_row_ids:
+                traceability_rows.append((row, spec_row_id))
+
             row += 1
 
     logger.info("_apply_data: записано {} строк данных", row - 5)
+
+    return traceability_rows
 
 
 def _apply_formatting(ws) -> None:

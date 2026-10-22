@@ -1,0 +1,310 @@
+"""Тесты для pipeline.py — оркестратора генерации ВОР.
+
+Проверяют:
+- Полный поток от парсинга до Excel (mock spec_parser).
+- Пустой список → пустой Excel.
+- FileNotFoundError → VorBuilderError.
+- ClassificationError при отсутствии блоков.
+- Сохранение spec + vor + traceability в БД.
+- Без db_path → spec_id/vor_id = None.
+- generator_type="template" → TemplateGenerator.
+- Возврат list[ValidationError].
+- Fallback spec_code из имени файла.
+"""
+
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from vor.exceptions import ClassificationError, SpecParseError
+from vor.models import Discipline, Severity, ValidationError, WorkItem, WorkType
+from vor.name_generator import TemplateGenerator
+from vor.pipeline import (
+    PipelineResult,
+    _extract_spec_code,
+    _get_generator,
+    generate_vor,
+)
+
+# ====================================================================
+# FIXTURES
+# ====================================================================
+
+
+@pytest.fixture
+def mock_items():
+    """Mock SpecItem для парсера."""
+    items = []
+    for i in range(1, 5):
+        item = MagicMock()
+        item.row_id = i
+        item.section = f"В{i // 2 + 1}"
+        item.code = ""
+        item.type_mark = f"Труба DN{i * 10}"
+        item.name = f"Труба {i * 10}мм"
+        item.unit = "м.п."
+        item.quantity = float(i * 10)
+        item.note = None
+        item.source_sheet = "Лист1"
+        item.block = "Трубопроводы"
+        item.material = "Сталь 20"
+        item.diameter = i * 10
+        items.append(item)
+    return items
+
+
+@pytest.fixture
+def mock_work_items():
+    """Mock WorkItem для pipeline."""
+    return [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1",
+            work_name="Монтаж трубы DN10",
+            unit="м.п.",
+            quantity=10.0,
+            work_type=WorkType.MONTAGE,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1",
+            work_name="Монтаж трубы DN20",
+            unit="м.п.",
+            quantity=20.0,
+            work_type=WorkType.MONTAGE,
+        ),
+    ]
+
+
+# ====================================================================
+# ТЕСТЫ
+# ====================================================================
+
+
+def test_pipeline_full_flow(tmp_path: Path, mock_work_items: list[WorkItem]) -> None:
+    """Полный поток от парсинга до Excel (mock spec_parser)."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+
+    with (
+        patch("vor.pipeline.parse_spec") as mock_parse,
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        mock_parse.return_value = [MagicMock() for _ in range(4)]
+
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="АТ-РД-ВК-С-00",
+            revision="РЕВ. 01",
+            output_path=tmp_path / "ВОР.xlsx",
+            db_path=None,
+        )
+
+    assert isinstance(result, PipelineResult)
+    assert len(result.work_items) == 2
+    assert result.validation_errors == []
+    assert result.output_path is not None
+    assert result.output_path.exists()
+    assert result.spec_id is None  # db_path=None
+    assert result.vor_id is None
+    assert "parsed_count" in result.metrics
+
+
+def test_pipeline_empty_items(tmp_path: Path) -> None:
+    """Пустой список → пустой Excel."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: []),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="CODE",
+            revision="REV",
+            output_path=tmp_path / "ВОР.xlsx",
+            db_path=None,
+        )
+
+    assert len(result.work_items) == 0
+    assert result.output_path is not None
+    assert result.output_path.exists()
+
+
+def test_pipeline_parse_error(tmp_path: Path) -> None:
+    """FileNotFoundError → VorBuilderError."""
+    missing_file = tmp_path / "missing.xlsx"
+
+    with patch("vor.pipeline.parse_spec") as mock_parse:
+        mock_parse.side_effect = FileNotFoundError("Файл не найден")
+
+        with pytest.raises(FileNotFoundError):
+            generate_vor(
+                spec_path=missing_file,
+                discipline="ВК",
+                db_path=None,
+            )
+
+
+def test_pipeline_classification_error(tmp_path: Path) -> None:
+    """ClassificationError при отсутствии блоков."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+
+    with (
+        patch(
+            "vor.pipeline.parse_spec",
+            side_effect=SpecParseError("Файл повреждён"),
+        ),
+        pytest.raises(SpecParseError),
+    ):
+        generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            db_path=None,
+        )
+
+
+def test_pipeline_db_save(tmp_path: Path, mock_work_items: list[WorkItem]) -> None:
+    """Сохранение spec + vor + traceability в БД."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+    db_file = tmp_path / "vor.db"
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[MagicMock()]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="АТ-РД-ВК-С-00",
+            revision="РЕВ. 01",
+            output_path=tmp_path / "ВОР.xlsx",
+            db_path=db_file,
+        )
+
+    assert result.spec_id is not None
+    assert result.vor_id is not None
+    assert result.spec_id > 0
+    assert result.vor_id > 0
+
+    # Проверяем, что данные сохранились в БД
+    from vor.db import Database
+
+    with Database(db_file) as db:
+        spec = db.get_specification(result.spec_id)
+        assert spec is not None
+        assert spec["spec_code"] == "АТ-РД-ВК-С-00"
+
+        vor = db.get_vor(result.vor_id)
+        assert vor is not None
+        assert vor["vor_code"] == "АТ-РД-ВК-С-00"
+
+        trace = db.get_traceability(result.vor_id)
+        assert len(trace) == 2  # 2 WorkItem с source_row_ids
+
+
+def test_pipeline_no_db(tmp_path: Path, mock_work_items: list[WorkItem]) -> None:
+    """Без db_path → spec_id/vor_id = None."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[MagicMock()]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="CODE",
+            revision="REV",
+            output_path=tmp_path / "ВОР.xlsx",
+            db_path=None,
+        )
+
+    assert result.spec_id is None
+    assert result.vor_id is None
+
+
+def test_pipeline_generator_selection() -> None:
+    """generator_type="template" → TemplateGenerator."""
+    gen = _get_generator("ВК", "template")
+    assert isinstance(gen, TemplateGenerator)
+    assert gen.discipline == "ВК"
+
+
+def test_pipeline_validation_errors(
+    tmp_path: Path, mock_work_items: list[WorkItem]
+) -> None:
+    """Возврат list[ValidationError]."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+
+    mock_error = ValidationError(
+        rule_id="TEST-001",
+        severity=Severity.WARNING,
+        message="Тестовая ошибка",
+        work_name="Монтаж трубы DN10",
+        source_row_ids=[1],
+    )
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[MagicMock()]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
+        patch("vor.pipeline.validate", return_value=[mock_error]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="CODE",
+            revision="REV",
+            output_path=tmp_path / "ВОР.xlsx",
+            db_path=None,
+        )
+
+    assert len(result.validation_errors) == 1
+    assert result.validation_errors[0].rule_id == "TEST-001"
+    assert result.validation_errors[0].message == "Тестовая ошибка"
+
+
+def test_pipeline_extract_spec_code() -> None:
+    """Fallback spec_code из имени файла."""
+    # Полный путь
+    path = Path("data/input/АТ-РД-ВК-С-00-СО12.xlsx")
+    assert _extract_spec_code(path) == "АТ-РД-ВК-С-00-СО12"
+
+    # Без расширения
+    path = Path("СО_ВК.xlsx")
+    assert _extract_spec_code(path) == "СО_ВК"
+
+    # С путями
+    path = Path("/long/path/to/АТ-РД-ОВ1-С-01-СО05.xlsx")
+    assert _extract_spec_code(path) == "АТ-РД-ОВ1-С-01-СО05"

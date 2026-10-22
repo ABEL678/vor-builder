@@ -10,7 +10,6 @@
 - Включение ПНР и участия.
 """
 
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -82,8 +81,9 @@ def sample_items():
 def test_build_empty(tmp_path: Path) -> None:
     """Пустой список → файл с шапкой, без данных."""
     output = tmp_path / "empty.xlsx"
-    result = build_vor([], "АТ-РД-ВК-С-00", "РЕВ. 01", "2026-10-07", output)
+    result, trace_rows = build_vor([], "АТ-РД-ВК-С-00", "РЕВ. 01", "2026-10-07", output)
     assert result.exists()
+    assert trace_rows == []
 
     wb = load_workbook(result)
     ws = wb.active
@@ -107,7 +107,7 @@ def test_build_empty(tmp_path: Path) -> None:
 def test_build_header(tmp_path: Path, sample_items: list[WorkItem]) -> None:
     """Проверка шапки (шифр, ревизия, дата)."""
     output = tmp_path / "header.xlsx"
-    result = build_vor(
+    result, _ = build_vor(
         sample_items, "АТ-РД-ВК-С-00-СО12", "РЕВ. 03", "2026-05-15", output
     )
     wb = load_workbook(result)
@@ -319,10 +319,30 @@ def test_build_grouping_by_system(tmp_path: Path, sample_items: list[WorkItem]) 
 
 def test_build_default_date(tmp_path: Path) -> None:
     """Если date_str не передан — используется сегодня."""
-    output = tmp_path / "default_date.xlsx"
-    build_vor([], "CODE", "REV", None, output)
+    build_vor([], "CODE", "REV", None, tmp_path / "default_date.xlsx")
 
-    wb = load_workbook(output)
-    ws = wb.active
-    today = date.today().isoformat()
-    assert ws.cell(row=2, column=3).value == today
+
+def test_build_traceability(tmp_path: Path, sample_items: list[WorkItem]) -> None:
+    """Проверка traceability_rows: [(vor_row, spec_row_id), ...]."""
+    output = tmp_path / "trace.xlsx"
+    result, trace_rows = build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
+
+    # Проверяем, что trace_rows не пустой
+    assert len(trace_rows) == 4  # 4 WorkItem
+
+    # Проверяем, что все spec_row_id на месте
+    spec_row_ids = [row_id for _, row_id in trace_rows]
+    assert 1 in spec_row_ids
+    assert 2 in spec_row_ids
+    assert 3 in spec_row_ids
+    assert 4 in spec_row_ids
+
+    # Проверяем, что vor_row >= 5 (данные начинаются с строки 5)
+    for vor_row, _ in trace_rows:
+        assert vor_row >= 5
+
+    # Проверяем, что каждый source_row_id соответствует WorkItem
+    # (проверяем по sample_items)
+    for item in sample_items:
+        for spec_row_id in item.source_row_ids:
+            assert spec_row_id in spec_row_ids

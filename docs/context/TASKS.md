@@ -101,7 +101,7 @@
 
 **Цель:** генерация ВОР через CLI без UI.
 
-**Статус:** 80% (сессии 1.13–1.17 выполнены).
+**Статус:** 84% (сессия 1.18 выполнена).
 
 **Срок:** 6–8 дней.
 
@@ -183,7 +183,16 @@
       - 2 × N строк, где N — число систем.
       - order_preserved пропускает is_pnr/is_complex.
 - [x] **1.17.** `vor/excel_builder.py` — сборщик Excel (10 тестов).
-- [ ] **1.18.** `vor/pipeline.py` — оркестратор
+- [x] **1.18.** `vor/pipeline.py` — оркестратор (9 тестов).
+      - PipelineResult dataclass: work_items, validation_errors,
+        output_path, spec_id, vor_id, metrics.
+      - 8 шагов: spec_parser → normalizer → classifier → grouper →
+        name_generator → validator → enricher → excel_builder.
+      - Validator ДО enricher — ПНР/комплексные НЕ проходят валидацию.
+      - _extract_spec_code — fallback spec_code из имени файла.
+      - _get_generator — фабричная функция (template/hybrid/fine_tuned).
+      - Интеграция с БД: save_specification → save_vor → save_traceability_batch.
+      - build_vor возвращает (Path, traceability_rows).
 - [ ] **1.19.** `main.py` — CLI (команды `generate`, `validate`,
       `list`, `version`)
 - [ ] **1.20.** Тесты (`tests/test_*.py`, ≥63 теста)
@@ -384,6 +393,7 @@
 | 20.10.2026 | 1.15 | Создан validator.py (9 check-функций + validate) + tests/test_validator.py (30 тестов). Два реестра: _CHECKS (item-level) + _CHECKS_LIST (list-level для order_preserved). ORD-001: строгий `>`. INS-001: проверка поглощения изоляции grouper'ом. |
 | 21.10.2026 | 1.16 | Создан enricher.py (enrich_items + внутренние функции) + tests/test_enricher.py (16 тестов). ПНР на индивидуальные испытания + участие в комплексном опробовании по каждой системе (2 × N строк). order_preserved пропускает is_pnr/is_complex. Исправлен validator.py (_order_preserved: skip PNR/complex). |
 | 21.10.2026 | 1.17 | Создан excel_builder.py (build_vor + 4 вспомогательные) + tests/test_excel_builder.py (10 тестов). Сборка Excel по формату заказчика: 5 колонок, иерархия раздел→блок→позиция, пустые A/B, жирные разделители. |
+| 22.10.2026 | 1.18 | Создан pipeline.py (generate_vor + PipelineResult + вспомогательные) + tests/test_pipeline.py (9 тестов). Оркестратор: 8 шагов, validator ДО enricher (ПНР не проверяются), _extract_spec_code fallback, _get_generator фабрика, интеграция с БД. Обновлён excel_builder.py: build_vor возвращает (Path, traceability_rows). Обновлён test_excel_builder.py (11 тестов). |
 
 ---
 

@@ -179,15 +179,39 @@
 
 **Этап 1, сессия 1.17 закрыта.**
 
+**Сессия 1.18** (22.10.2026, pipeline.py):
+
+- Создан `vor/pipeline.py`:
+  - `generate_vor` — основная функция оркестрации.
+  - `PipelineResult` dataclass: work_items, validation_errors,
+    output_path, spec_id, vor_id, metrics.
+  - 8 шагов: spec_parser → normalizer → classifier → grouper →
+    name_generator → validator → enricher → excel_builder.
+  - Validator выполняется ДО enricher — ПНР/комплексные НЕ проходят
+    валидацию (детерминированы, всегда корректны).
+  - `_extract_spec_code(spec_path)` — fallback spec_code из имени файла.
+  - `_get_generator(discipline, generator_type)` — фабричная функция.
+  - `_compute_hash(file_path)` — SHA-256 хеш файла.
+  - Интеграция с БД: save_specification → save_vor → save_traceability_batch.
+- Создан `tests/test_pipeline.py` — 9 тестов.
+- Обновлён `vor/excel_builder.py`:
+  - `build_vor` теперь возвращает `(Path, list[tuple[int, int]])`.
+  - `_apply_data` возвращает traceability_rows.
+- Обновлён `tests/test_excel_builder.py` — 11 тестов (новый возврат).
+- Порядок pipeline: validator → enricher (ПНР не проверяются).
+- Revision: параметр или "РЕВ. 00" по умолчанию.
+
+**Этап 1, сессия 1.18 закрыта.**
+
 ---
 
 ## 2. Что дальше
 
 **Этап 1. Ядро без LLM** (срок: 6–8 дней).
 
-Прогресс: этап 0 — 100%, этап 1 — 80%.
+Прогресс: этап 0 — 100%, этап 1 — 84%.
 
-**Следующая сессия:** 1.18 — pipeline (оркестратор).
+**Следующая сессия:** 1.19 — main.py (CLI).
 
 ---
 
@@ -209,8 +233,8 @@
 14. [x] **1.14.** `vor/name_generator/template.py` — генератор шаблонов.
 15. [x] **1.15.** `vor/validator.py` — валидатор (30 тестов).
 16. [x] **1.16.** `vor/enricher.py` — обогатитель (16 тестов).
-17. [ ] **1.17.** `vor/excel_builder.py` — сборщик Excel.
-18. [ ] **1.18.** `vor/pipeline.py` — оркестратор.
+17. [x] **1.17.** `vor/excel_builder.py` — сборщик Excel.
+18. [x] **1.18.** `vor/pipeline.py` — оркестратор.
 19. [ ] **1.19.** `main.py` — CLI.
 20. [ ] **1.20.** Тесты (≥63 теста).
 
