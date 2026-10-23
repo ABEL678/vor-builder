@@ -60,9 +60,16 @@ data/*.db-journal
 data/*.db-wal
 data/*.db-shm
 
+# --- AI / GigaCode ---
+.gigacode/
+.nicegui/
+
 # --- Логи ---
 logs/
 *.log
+
+# --- Временные текстовые файлы в data/output/ ---
+data/output/*.txt
 
 # --- Excel (входные/выходные данные) ---
 data/input/*.xlsx
