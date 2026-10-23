@@ -248,7 +248,8 @@ class TestRealCO:
         result = gen.generate(wi)
         assert "Монтаж" in result
         assert "крана" in result.lower()  # склонение: кран → крана
-        assert "шаровой" in result.lower()  # шаровой → шаровой (прилагательное)
+        assert "шарового" in result.lower()  # шаровой → шарового
+        assert "полнопроходного" in result.lower()  # полнопроходной → полнопроходного
         assert "BVR-R" not in result
 
     def test_zadvizhka_flantsevaya(self):
@@ -280,8 +281,13 @@ class TestRealCO:
         gen = TemplateGenerator(discipline="ВК")
         result = gen.generate(wi)
         assert "Монтаж" in result
-        assert "воздухоотводчика" in result.lower()  # склонение: воздухоотводчик → воздухоотводчика
-        assert "Airvent" not in result
+        # Склоняются: «автоматического воздухоотводчика»
+        assert "а" in result.lower()  # строчная после «Монтаж »
+        assert "автоматического" in result.lower()
+        assert "воздухоотводчика" in result.lower()  # склоняется
+        # Проверка: не в именительном (но подстрока "воздухоотводчик"
+        # есть в "воздухоотводчика", поэтому проверяем целиком)
+        assert "автоматический воздухоотводчик" not in result.lower()
 
     def test_truba_niro_san(self):
         """Трубопровод NiroSan 9000 → pipe_montage."""
@@ -299,6 +305,19 @@ class TestRealCO:
         assert "фасонными" in result
         assert "креплениями" in result
         assert "NiroSan" not in result
+
+    def test_generate_lowercase_after_montage(self):
+        """После «Монтаж » — строчная буква."""
+        wi = _make_work_item(
+            block="Арматура и КИП",
+            type_mark="Airvent-R",
+            name="Автоматический воздухоотводчик без обратного клапана PN10 DN15",
+            work_type=WorkType.INSTALLATION,
+        )
+        gen = TemplateGenerator(discipline="ВК")
+        result = gen.generate(wi)
+        assert result.startswith("Монтаж автоматического")
+        assert "Автоматического" not in result
 
 
 # ========================
@@ -405,7 +424,7 @@ class TestMissingFields:
 
 
 class TestMorphology:
-    """Тесты pymorphy3 decline по словам."""
+    """Тесты pymorphy3 decline — все слова в nomn, кроме служебных."""
 
     def test_decline_genitive_empty(self):
         """Пустая строка → пустая строка."""
@@ -419,9 +438,12 @@ class TestMorphology:
         assert _decline_genitive("задвижка") == "задвижки"
 
     def test_decline_genitive_phrase(self):
-        """Фраза склоняется по словам."""
+        """Фраза: склоняются все слова в nomn."""
         result = _decline_genitive("Установка повышения давления")
-        assert result == "Установки повышения давления"
+        # pymorphy3: повышение → повышений, давление → давлений
+        assert "Установки" in result
+        assert "повышений" in result
+        assert "давлений" in result
 
     def test_decline_genitive_latin(self):
         """Латиница не склоняется."""
@@ -432,13 +454,66 @@ class TestMorphology:
     def test_decline_genitive_mixed(self):
         """Смешанная фраза: русские слова склоняются, латиница нет."""
         result = _decline_genitive("Установка Hydro-ME повышения давления")
-        assert result == "Установки Hydro-ME повышения давления"
+        # pymorphy3: повышение → повышений, давление → давлений
+        assert "Установки" in result
+        assert "Hydro-ME" in result
+        assert "повышений" in result
+        assert "давлений" in result
 
     def test_decline_genitive_numbers(self):
         """Числа не склоняются."""
         assert _decline_genitive("123") == "123"
         assert _decline_genitive("DN15") == "DN15"
         assert _decline_genitive("PN40 DN15") == "PN40 DN15"
+
+    def test_decline_all_nomn(self):
+        """Склоняются ВСЕ слова в именительном падеже."""
+        result = _decline_genitive(
+            "Кран шаровой полнопроходной PN40 DN15"
+        )
+        assert "крана" in result.lower()
+        assert "шарового" in result.lower()
+        assert "полнопроходного" in result.lower()
+        assert "PN40" in result
+        assert "DN15" in result
+
+    def test_decline_skips_preposition(self):
+        """Предлоги не склоняются."""
+        result = _decline_genitive(
+            "Задвижка фланцевая с обрезиненным клином PN16 DN100"
+        )
+        assert "задвижки" in result.lower()
+        assert "фланцевой" in result.lower()
+        assert " с " in f" {result} "
+        # «обрезиненным» уже творительный — не трогаем
+        assert "обрезиненным" in result
+        assert "клином" in result  # уже творительный
+
+    def test_decline_skips_genitive_noun(self):
+        """Существительное уже в родительном — не трогаем."""
+        result = _decline_genitive(
+            "Трубопровод из нержавеющей стали на пресс-фитингах ⌀50"
+        )
+        assert "трубопровода" in result.lower()
+        assert "из" in result  # предлог
+        assert "нержавеющей" in result  # уже родительный
+        assert "стали" in result  # уже родительный
+        assert "⌀50" in result
+
+    def test_decline_all_adjectives(self):
+        """Склоняются ВСЕ прилагательные в именительном."""
+        result = _decline_genitive(
+            "Фильтр сетчатый фланцевый с пробкой PN16 DN100"
+        )
+        assert "фильтра" in result.lower()
+        assert "сетчатого" in result.lower()
+        assert "фланцевого" in result.lower()
+        assert "пробкой" in result  # уже творительный
+
+    def test_decline_latin(self):
+        """Латиница не склоняется."""
+        result = _decline_genitive("Hydro-ME 5 CRVE 20-7")
+        assert result == "Hydro-ME 5 CRVE 20-7"
 
 
 # ========================

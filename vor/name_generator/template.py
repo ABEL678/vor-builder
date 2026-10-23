@@ -41,44 +41,99 @@ _SUPPORT_TYPE_MAP: dict[str, str] = {
 
 
 def _decline_genitive(text: str | None) -> str:
-    """Склонить фразу в родительный падеж по словам.
+    """Склонить все слова в родительный падеж.
 
-    Разбивает фразу на слова, склоняет каждое русское слово,
-    пропускает латиницу, цифры, артикулы, предлоги.
-    Сохраняет регистр первого символа каждого слова.
+    Склоняются все слова, у которых есть анализ в именительном
+    падеже (nomn), кроме:
+    - предлогов (PREP): из, на, с, по, в, от, до, для, без;
+    - союзов (CONJ): и, или;
+    - частиц (PRCL): же, ли;
+    - междометий (INTJ);
+    - числительных (NUMR);
+    - слов без русских букв (латиница, цифры, артикулы: PN40,
+      DN15, ⌀50, NiroSan);
+    - слов, у которых НЕТ анализа в nomn (например,
+      «обрезиненным» — только ablt/datv/loct) — они остаются
+      как есть;
+    - глаголов (VERB), если первый анализ — не nomn (например,
+      «стали» — глагол в форме прош. вр.).
 
-    Args:
-        text: Исходный текст (напр. "Установка повышения давления").
+    Если слово имеет nomn среди всех анализов — склоняем из nomn.
+    Иначе — пропускаем.
 
-    Returns:
-        Текст в родительном падеже (каждое русское слово),
-        или исходный текст, если склонение невозможно.
+    Обрабатывает слова с прилипшей пунктуацией: "фланцевый,"
+    → "фланцевого,"; "водогазопроводная⌀15" →
+    "водогазопрово��ной⌀15".
+
+    По примеру заказчика: «Кран шаровой полнопроходной PN40
+    DN15» → «крана шарового полнопроходного PN40 DN15»;
+    «Задвижка фланцевая с обрезиненным клином PN16 DN100» →
+    «задвижки фланцевой с обрезиненным клином PN16 DN100».
     """
     if not text:
         return ""
     words = text.split()
+    if not words:
+        return ""
+
+    _SERVICE_POS = {"PREP", "CONJ", "PRCL", "INTJ", "NUMR"}
+
     result: list[str] = []
     for word in words:
         # Пропускаем слова без русских букв (латиница, цифры,
-        # артикулы, ГОСТы)
+        # артикулы)
         if not any("а" <= ch.lower() <= "я" or ch.lower() == "ё"
                    for ch in word):
             result.append(word)
             continue
-        preserves_case = word[0].isupper() if word else False
-        word_lower = word.lower()
-        parses = _MORPH.parse(word_lower)
+
+        # Отрезаем trailing-пунктуацию и спецсимволы для
+        # pymorphy3
+        trailing = ""
+        core = word
+        while core and core[-1] in ",.;:!()⌀°′\"'":
+            trailing = core[-1] + trailing
+            core = core[:-1]
+
+        preserves_case = core[0].isupper() if core else False
+        if not core:
+            result.append(word)
+            continue
+
+        core_lower = core.lower()
+        parses = _MORPH.parse(core_lower)
         if not parses:
             result.append(word)
             continue
-        inflected = parses[0].inflect(frozenset(["gen1"]))
-        if inflected is None:
+        # Пропускаем служебные части речи
+        parse = parses[0]
+        if parse.tag.POS in _SERVICE_POS:
             result.append(word)
-        else:
-            declined = inflected.word
-            if preserves_case and declined:
-                declined = declined[0].upper() + declined[1:]
-            result.append(declined)
+            continue
+        # Ищем nomn анализ для склонения
+        nomn_parse = None
+        for p in parses:
+            if p.tag.case == "nomn":
+                nomn_parse = p
+                break
+        if nomn_parse is None:
+            # Нет nomn — слово уже в другом падеже — не склоняем
+            result.append(word)
+            continue
+        # Пропускаем глаголы/причастия, если первый анализ — не nomn
+        # (иначе "стали" (VERB) → "ставших")
+        if parse.tag.POS in ("VERB", "PRTF", "PRTS") and parse.tag.case != "nomn":
+            result.append(word)
+            continue
+        # Склоняем в родительный из nomn
+        inflected = nomn_parse.inflect(frozenset(["gen1"]))
+        declined = inflected.word if inflected else core
+        # Сохраняем регистр первого символа
+        if preserves_case and declined:
+            declined = declined[0].upper() + declined[1:]
+        # Приклеиваем trailing-пунктуацию
+        result.append(declined + trailing)
+
     return " ".join(result)
 
 
@@ -183,7 +238,13 @@ class TemplateGenerator:
         # 4. Post-processing
         result = _collapse_whitespace(result)
 
-        # 4a. has_insulation
+        # 4b. Строчная после «Монтаж » / «Установка »
+        if result.startswith(("Монтаж ", "Установка ")):
+            prefix, _, rest = result.partition(" ")
+            if rest:
+                result = f"{prefix} {rest[0].lower()}{rest[1:]}"
+
+        # 4c. has_insulation
         if work_item.has_insulation and work_item.block == "Трубопроводы":
             result = result.replace(
                 "с фасонными частями, креплениями",
@@ -338,7 +399,13 @@ class TemplateGenerator:
             Базовое наименование.
         """
         base = work_item.name or work_item.type_mark or ""
-        result = f"Монтаж {_decline_genitive(base)}" if base else "Монтаж"
+        if not base:
+            return "Монтаж"
+        declined = _decline_genitive(base)
+        # Строчная первая буква после «Монтаж »
+        if declined:
+            declined = declined[0].lower() + declined[1:]
+        result = f"Монтаж {declined}"
         logger.warning(
             "Нет подходящего шаблона для block={}, name={}, type_mark={} -> fallback: {}",
             work_item.block,

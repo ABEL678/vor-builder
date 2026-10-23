@@ -291,3 +291,40 @@ def test_classify_missing_discipline_file():
             ],
             "НД",
         )
+
+
+# ========================
+# ПРАВКА 2.11d: ИЗБЕЖАНИЕ ЛОЖНЫХ СОВПАДЕНИЙ
+# ========================
+
+
+def test_airvent_not_fittings():
+    """«Автоматический воздухоотводчик» — не фитинг."""
+    item = SpecItem(
+        row_id=1,
+        section="В1.2",
+        code="АВ-001",
+        type_mark="Airvent-R",
+        name="Автоматический воздухоотводчик без обратного клапана PN10 DN15",
+        unit="шт.",
+        quantity=14.0,
+        source_sheet="Лист 1",
+    )
+    result = classify_items([item], "ВК")
+    assert result[0].block == "Арматура и КИП"
+
+
+def test_sound_insulation_not_thermal():
+    """«Прокладка звукоизоляционная» — не тепловая изоляция."""
+    item = SpecItem(
+        row_id=1,
+        section="В1.2",
+        code="ПИ-001",
+        type_mark="ТЕСЕ 9200010",
+        name="Прокладка звукоизоляционная для подвесного унитаза",
+        unit="шт.",
+        quantity=50.0,
+        source_sheet="Лист 1",
+    )
+    result = classify_items([item], "ВК")
+    assert result[0].block != "Тепловая изоляция трубопроводов"
