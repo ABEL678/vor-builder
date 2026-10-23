@@ -133,6 +133,9 @@ class WorkItem(BaseModel):
     type_mark: str | None = Field(
         default=None, description="Тип/марка из SpecItem (для генерации наименования)"
     )
+    name: str = Field(
+        default="", description="Полное наименование из СО (колонка B)"
+    )
     material: str | None = Field(
         default=None, description="Канонический материал (из grouper)"
     )

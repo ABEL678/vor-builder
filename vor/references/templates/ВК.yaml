@@ -1,86 +1,81 @@
-# Jinja2-шаблоны наименований для дисциплины ВК.
-# Используется генератором наименований.
+# Jinja2-шаблоны наименоний для дисциплины ВК.
+# Используется генератором наименоний.
 #
 # Плейсхолдеры в pattern:
-#   material         — канонический материал (из materials.yaml)
-#   material_decl    — материал в родительном падеже (pymorphy3)
-#   dn               — канонический DN (из diameters.yaml)
-#   item_name_decl   — исходное наименование в родительном падеже (pymorphy3)
-#   support_type     — тип крепежа из type_mark (хомут, кронштейн...)
+#   item_name_decl — исходное наименование в родительном падеже (pymorphy3)
+#   has_insulation — True/False (для суффикса "с изоляцией")
 #
-# required_words — слова, которые ДОЛЖНЫ присутствовать
-#   в результате pattern. Валидатор GEN-001 проверяет их наличие.
+# name_contains — слова, которые ДОЛЖНЫ присутствовать
+#   в name (колонка B СО). Приоритет над type_mark_contains.
+# type_mark_contains — fallback для обратной совместимости.
 
 templates:
   - id: pipe_montage
-    pattern: "Монтаж трубопровода из {{ material }} {{ material_decl }} ⌀{{ dn }}"
+    pattern: "Монтаж {{ item_name_decl }} с фасонными частями, креплениями"
     conditions:
       block: "Трубопроводы"
-      type_mark_contains:
-        - "труба"
+      name_contains:
         - "трубопровод"
-    required_words:
-      - "Монтаж"
+        - "труба"
 
   - id: valve_install
-    pattern: "Установка {{ item_name_decl }}"
+    pattern: "Монтаж {{ item_name_decl }}"
     conditions:
       block: "Арматура и КИП"
-      type_mark_contains:
+      name_contains:
         - "кран"
         - "задвижка"
         - "клапан"
-        - "арматура"
-        - "КИП"
-        - "прибор"
-    required_words:
-      - "Установка"
+        - "фильтр"
+        - "воздухоотводчик"
+        - "счётчик"
+        - "затвор"
+        - "манометр"
 
   - id: fitting_montage
     pattern: "Монтаж {{ item_name_decl }}"
     conditions:
       block: "Фитинги и соединители"
-      type_mark_contains:
+      name_contains:
         - "фитинг"
         - "отвод"
         - "переход"
-    required_words:
-      - "Монтаж"
+        - "тройник"
+        - "фланец"
+        - "патрубок"
+        - "соединитель"
 
-  - id: insulation
-    pattern: "Монтаж тепловой изоляции трубопроводов из {{ material }} ⌀{{ dn }}"
+  - id: insulation_montage
+    pattern: "Монтаж {{ item_name_decl }}"
     conditions:
       block: "Тепловая изоляция трубопроводов"
-      type_mark_contains:
-        - "изол"
-        - "теплоизол"
-        - "минват"
-        - "скорлуп"
-        - "вата"
-    required_words:
-      - "Монтаж"
+      name_contains:
+        - "изоляция"
+        - "цилиндр"
+        - "маты"
+        - "скорлупа"
+        - "k-flex"
+        - "к-flex"
 
-  - id: support
-    pattern: "Монтаж крепления {{ support_type }}"
+  - id: support_montage
+    pattern: "Монтаж {{ item_name_decl }}"
     conditions:
       block: "Крепёж и подвески"
-      type_mark_contains:
+      name_contains:
         - "креп"
-        - "подвеск"
+        - "подвес"
         - "хомут"
         - "кронштейн"
-    required_words:
-      - "Монтаж"
+        - "опора"
 
   - id: equipment_install
-    pattern: "Установка {{ item_name_decl }}"
+    pattern: "Монтаж {{ item_name_decl }}"
     conditions:
       block: "Оборудование"
-      type_mark_contains:
+      name_contains:
         - "насос"
-        - "теплообменник"
+        - "установка"
         - "фильтр"
         - "счётчик"
         - "резервуар"
-    required_words:
-      - "Установка"
+        - "теплообменник"

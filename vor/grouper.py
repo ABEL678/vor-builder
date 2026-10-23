@@ -88,6 +88,7 @@ def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
             key[2],
             key[3],
             key[4],
+            group_items_list[0].name,
         )
         if work_item is None:
             continue
@@ -202,6 +203,7 @@ def _create_work_item(
     type_mark: str | None = None,
     material: str | None = None,
     diameter: int | None = None,
+    name: str | None = None,
 ) -> WorkItem | None:
     """Создать WorkItem из группы SpecItem.
 
@@ -214,6 +216,7 @@ def _create_work_item(
         type_mark: Тип/марка из первого SpecItem.
         material: Канонический материал.
         diameter: Канонический DN в мм.
+        name: Полное наименование из первого SpecItem.
 
     Returns:
         Сформированный WorkItem.
@@ -249,6 +252,7 @@ def _create_work_item(
         is_complex=False,
         has_insulation=has_insulation,
         type_mark=type_mark,
+        name=name or "",
         material=material,
         diameter=diameter,
     )
