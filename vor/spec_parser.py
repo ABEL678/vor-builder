@@ -22,6 +22,7 @@ from loguru import logger
 
 from vor.exceptions import SpecParseError
 from vor.models import SpecItem
+from vor.references.loader import find_unit, load_spec_layouts, load_units
 
 # Паттерны для определения секций (разделов)
 _SECTION_PATTERNS = [
@@ -230,13 +231,98 @@ def _read_excel(
     return df
 
 
-def _detect_columns(df: pd.DataFrame) -> dict[str, int]:
-    """Найти индексы колонок по ключевым словам в первых 20 строках.
+def _is_header_row(row_vals: list) -> bool:
+    """Проверить, является ли строка шапочной/секционной.
 
-    Алгоритм:
-    1. Приоритет: физические колонки C (индекс 2) и D (индекс 3).
-       Если заголовки совпадают — используем их.
-    2. Fallback: ищем все колонки по ключевым словам.
+    Строка считается шапочной, если:
+    - Больше 50% ячеек пустые (типично для секций, где заполнена
+      только первая колонка).
+    - ИЛИ ячейка содержит ключевые слова заголовков колонок.
+
+    Args:
+        row_vals: Список значений строки.
+
+    Returns:
+        True если строка — шапка/секция, False если данные.
+    """
+    if not row_vals:
+        return True
+
+    total = len(row_vals)
+    empty_count = sum(1 for v in row_vals if v is None or str(v).strip() == "")
+    # Больше 50% пустых — шапка/секция
+    if empty_count / total > 0.5:
+        return True
+
+    # Проверяем ключевые слова заголовков
+    header_keywords = [
+        "наименован", "ед.", "единиц", "изм", "кол-во", "количество",
+        "к-во", "примеч", "тип", "марка",
+    ]
+    for v in row_vals:
+        if v is None:
+            continue
+        text = str(v).lower().strip()
+        if text in header_keywords:
+            return True
+        for kw in header_keywords:
+            if kw in text:
+                return True
+
+    return False
+
+
+def _is_clean_number(value) -> bool:
+    """Проверить, является ли значение "чистым" числом.
+
+    Чистое число — это число без букв, без длинных текстов.
+    Не считается чистым числом: "В1", "1080А", "1,5 м" и т.п.
+
+    Args:
+        value: Значение ячейки.
+
+    Returns:
+        True если значение — чистое число.
+    """
+    if value is None:
+        return False
+    text = str(value).strip()
+    if not text:
+        return False
+    # Проверяем, что значение — только цифры, точки, запятые, минус
+    if not re.match(r"^-?[\d.,\s]+$", text):
+        return False
+    # Проверяем, что после очистки от разделителей — это число
+    cleaned = text.replace(",", ".").replace(" ", "")
+    try:
+        float(cleaned)
+        return True
+    except ValueError:
+        return False
+
+
+def _detect_columns(df: pd.DataFrame) -> dict[str, int]:
+    """Определить индексы колонок name, unit, quantity по содержимому.
+
+    Алгоритм (порядок приоритетов):
+    1. YAML override — если load_spec_layouts() вернул dict с нужными
+       ключами, используем его и возвращаем сразу.
+    2. Контент-базированное определение:
+       - Пропускаем шапочные/секционные строки (больше 50% пустых,
+         или содержат ключевые слова заголовков).
+       - unit: колонка, где >=50% непустых значений точно совпадают
+         с canonical/aliases из справочника единиц (окно 30 строк,
+         начиная с индекса 1 — пропуск заголовка).
+       - quantity: колонка, где >=60% непустых значений — "чистые" числа
+         (pd.to_numeric, errors='coerce' != NaN, без букв и длинных текстов),
+         при этом колонка НЕ является номерной (1,2,3... последовательные
+         целые). (окно 30 строк, начиная с индекса 1).
+       - name: из оставшихся колонок — максимум уникальных значений
+         (окно 50 строк, начиная с индекса 1). При равенстве — левая.
+       - type_mark: из оставшихся колонок — если медианная длина < 15,
+         берём её. Иначе type_mark = name.
+    3. Error handling: если unit или quantity не найдены —
+       SpecParseError с понятным текстом.
 
     Args:
         df: DataFrame, прочитанный из Excel.
@@ -244,119 +330,241 @@ def _detect_columns(df: pd.DataFrame) -> dict[str, int]:
     Returns:
         dict с ключами: 'type_mark', 'name', 'unit', 'quantity', 'note'
         и значениями — индексы колонок (0-based).
-        Ключ 'code' НЕ включается (колонка D не извлекается).
 
     Raises:
-        SpecParseError: Если заголовки не распознаны.
+        SpecParseError: Если не найдена обязательная колонка unit/quantity.
     """
-    header_rows = df.head(20)
+    # --- ШАГ 1: YAML override ---
+    yaml_layout = load_spec_layouts()
+    if yaml_layout is not None:
+        required = {"type_mark", "name", "unit", "quantity"}
+        if required.issubset(yaml_layout.keys()):
+            col_map = dict(yaml_layout)
+            logger.debug("Используем YAML-раскладку: {}", col_map)
+            return col_map
 
-    # --- ШАГ 1: приоритет физических C/D ---
-    type_mark_col: int | None = None
-    name_col: int | None = None
+    n_rows = len(df)
+    n_cols = df.shape[1]
+    if n_cols == 0:
+        raise SpecParseError("Таблица пуста: нет колонок")
+
+    # Загружаем справочник единиц для точного совпадения
+    units_ref = load_units()
+    unit_aliases: set[str] = set()
+    for info in units_ref.values():
+        unit_aliases.add(info["canonical"].lower().strip())
+        for alias in info.get("aliases", []):
+            unit_aliases.add(alias.lower().strip())
+
+    # Определяем шапочные строки (до 50 строк — max окна)
+    header_mask: list[bool] = []  # True = шапка, False = данные
+    mask_limit = min(50, n_rows)
+    for row_idx in range(mask_limit):
+        row_vals = df.iloc[row_idx].tolist()
+        header_mask.append(_is_header_row(row_vals))
+
+    # Окно для unit/quantity: 30 строк
+    unit_qty_end = min(30, n_rows)
+    # Окно для name/type_mark: 50 строк
+    name_window_limit = min(50, n_rows)
+
+    # --- 2a. Считаем unit_score для каждой колонки ---
+    # Точное совпадение с canonical/aliases (не partial match!)
+    # Пропускаем шапочные строки
+    unit_scores: dict[int, float] = {}
+    for col_idx in range(n_cols):
+        window = df.iloc[:unit_qty_end, col_idx]
+        # Фильтруем шапочные строки и пустые
+        filtered = [
+            str(v).strip()
+            for i, v in enumerate(window)
+            if not header_mask[i] and str(v).strip()
+        ]
+        if len(filtered) == 0:
+            continue
+        match_count = sum(1 for v in filtered if v.lower() in unit_aliases)
+        unit_scores[col_idx] = match_count / len(filtered)
+
+    # --- 2b. Считаем qty_score для каждой колонки ---
+    # Пропускаем шапочные строки и не-числовые значения
+    qty_scores: dict[int, float] = {}
+    for col_idx in range(n_cols):
+        window = df.iloc[:unit_qty_end, col_idx]
+        # Фильтруем шапочные строки
+        non_empty = [
+            v
+            for i, v in enumerate(window)
+            if not header_mask[i] and v is not None and str(v).strip()
+        ]
+        if len(non_empty) == 0:
+            continue
+        # Для quantity считаем только "чистые" числа
+        clean_count = sum(1 for v in non_empty if _is_clean_number(v))
+        qty_scores[col_idx] = clean_count / len(non_empty)
+
+    # --- 2c. Исключаем номерные колонки из quantity ---
+    # Номерная колонка: содержит последовательные целые 1,2,3,...,n
+    numeric_cols: set[int] = set()
+    for col_idx in list(qty_scores.keys()):
+        score = qty_scores[col_idx]
+        if score < 0.60:
+            continue
+        window = df.iloc[:unit_qty_end, col_idx]
+        non_empty = [
+            v
+            for i, v in enumerate(window)
+            if not header_mask[i] and v is not None and str(v).strip()
+        ]
+        if len(non_empty) == 0:
+            continue
+        numeric_vals = pd.Series(pd.to_numeric(non_empty, errors="coerce"))
+        if numeric_vals.isna().any():
+            continue
+        # Проверяем, что все значения — целые числа
+        int_vals = numeric_vals.astype(int)
+        all_int = (numeric_vals == int_vals.astype(float)).all()
+        if not all_int:
+            continue
+        # Проверяем, что это последовательность 1,2,3,...,n
+        sorted_vals = sorted(int_vals.tolist())
+        expected = list(range(1, len(sorted_vals) + 1))
+        if sorted_vals == expected:
+            # Это номерная колонка — исключаем из quantity
+            del qty_scores[col_idx]
+            numeric_cols.add(col_idx)
+
+    # --- 2d. Выбираем unit-колонку (>=50%, макс score, левая при равенстве) ---
     unit_col: int | None = None
+    unit_candidates = [
+        (idx, score)
+        for idx, score in unit_scores.items()
+        if score >= 0.50
+    ]
+    if unit_candidates:
+        unit_candidates.sort(key=lambda x: (-x[1], x[0]))
+        unit_col = unit_candidates[0][0]
+
+    if unit_col is None:
+        raise SpecParseError("Не найдена колонка: unit")
+
+    # --- 2e. Выбираем quantity-колонку (>=60%, макс score, левая при равенстве, не unit) ---
     quantity_col: int | None = None
-    note_col: int | None = None
+    qty_candidates = [
+        (idx, score)
+        for idx, score in qty_scores.items()
+        if score >= 0.60 and idx != unit_col
+    ]
+    if qty_candidates:
+        qty_candidates.sort(key=lambda x: (-x[1], x[0]))
+        quantity_col = qty_candidates[0][0]
 
-    # Проверяем колонку C (индекс 2)
-    if df.shape[1] > 2:
-        cell_c = str(df.iloc[:, 2].dropna()).lower()
-        logger.debug("[DEBUG] cell_c (col 2): {}", repr(cell_c[:100]))
-        if any(kw in cell_c for kw in _KEYWORDS["type_mark"]):
-            type_mark_col = 2
-            logger.debug("[DEBUG] type_mark found at col 2")
+    if quantity_col is None:
+        raise SpecParseError("Не найдена колонка: quantity")
 
-    # Колонка D (индекс 3) НЕ проверяем — она не извлекается.
-    # Если физическая C совпала — используем её без дополнительных проверок.
+    # --- 2f. Выбираем name-колонку (макс уникальных, левая при равенстве) ---
+    # Исключаем номерные колонки из name_candidates
+    name_col: int | None = None
+    used = {unit_col, quantity_col}
+    name_candidates: list[tuple[int, int]] = []  # (unique_count, col_idx)
+    name_window_limit = min(50, n_rows)
+    for col_idx in range(n_cols):
+        if col_idx in used or col_idx in numeric_cols:
+            continue
+        window = df.iloc[:name_window_limit, col_idx]
+        # Пропускаем шапочные строки
+        non_empty = [
+            str(v).strip()
+            for i, v in enumerate(window)
+            if not header_mask[i] and v is not None and str(v).strip()
+        ]
+        unique_count = len(set(non_empty))
+        if unique_count > 0:
+            name_candidates.append((unique_count, col_idx))
 
-    if type_mark_col is not None:
-        # Физическая C совпала — ищем остальные по ключевым словам
-        for col_idx in range(df.shape[1]):
-            if col_idx == type_mark_col:
-                continue
-            cell = str(df.iloc[:, col_idx].dropna()).lower()
-            if name_col is None:
-                name_col = _find_col_by_keywords(
-                    header_rows, col_idx, _KEYWORDS["name"]
-                )
-            if unit_col is None:
-                unit_col = _find_col_by_keywords(
-                    header_rows, col_idx, _KEYWORDS["unit"]
-                )
-            if quantity_col is None:
-                quantity_col = _find_col_by_keywords(
-                    header_rows, col_idx, _KEYWORDS["quantity"]
-                )
-            if note_col is None:
-                note_col = _find_col_by_keywords(
-                    header_rows, col_idx, _KEYWORDS["note"]
-                )
-    else:
-        # --- ШАГ 2: fallback — ищем все по ключевым словам ---
-        for col_idx in range(df.shape[1]):
-            cell = str(df.iloc[:, col_idx].dropna()).lower()
-            if name_col is None:
-                name_col = _find_col_by_keywords(
-                    header_rows, col_idx, _KEYWORDS["name"]
-                )
-            if unit_col is None:
-                unit_col = _find_col_by_keywords(
-                    header_rows, col_idx, _KEYWORDS["unit"]
-                )
-            if quantity_col is None:
-                quantity_col = _find_col_by_keywords(
-                    header_rows, col_idx, _KEYWORDS["quantity"]
-                )
-            if note_col is None:
-                note_col = _find_col_by_keywords(
-                    header_rows, col_idx, _KEYWORDS["note"]
-                )
-            # type_mark — ищем по ключевым словам типа/марки
-            if any(kw in cell for kw in _KEYWORDS["type_mark"]):
-                type_mark_col = col_idx
+    if name_candidates:
+        name_candidates.sort(key=lambda x: (-x[0], x[1]))
+        name_col = name_candidates[0][1]
+        # Если median_len < 15 — это type_mark, а не name.
+        # Ищем name среди оставшихся с большей median_len.
+        if name_col is not None:
+            window = df.iloc[:name_window_limit, name_col]
+            non_empty = [
+                str(v).strip()
+                for i, v in enumerate(window)
+                if not header_mask[i] and v is not None and str(v).strip()
+            ]
+            if len(non_empty) > 0:
+                median_len = pd.Series(non_empty).str.len().median()
+                if median_len < 15:
+                    # Это type_mark, ищем name среди remaining с median_len >= 15
+                    name_col = None
+                    for _unique_count, col_idx in name_candidates:
+                        if col_idx == name_col:
+                            continue
+                        w = df.iloc[:name_window_limit, col_idx]
+                        ne = [
+                            str(v).strip()
+                            for i, v in enumerate(w)
+                            if not header_mask[i] and v is not None and str(v).strip()
+                        ]
+                        if len(ne) > 0:
+                            ml = pd.Series(ne).str.len().median()
+                            if ml >= 15:
+                                name_col = col_idx
+                                break
+                    # Если не нашли name с median_len >= 15 — берём
+                    # колонку с наибольшим unique_count (fallback)
+                    if name_col is None:
+                        name_col = name_candidates[0][1]
 
-    # Собираем результат
+    # --- 2g. Выбираем type_mark ---
+    # Из оставшихся колонок (не unit, не quantity, не name, не номерные)
+    # Исключаем секционные колонки (содержат паттерны В1, ОВ2 и т.д.)
+    type_mark_col: int | None = None
+    remaining = [
+        i for i in range(n_cols)
+        if i not in {unit_col, quantity_col, name_col} and i not in numeric_cols
+    ]
+    for col_idx in remaining:
+        window = df.iloc[:name_window_limit, col_idx]
+        non_empty = [
+            str(v).strip()
+            for i, v in enumerate(window)
+            if not header_mask[i] and v is not None and str(v).strip()
+        ]
+        if len(non_empty) == 0:
+            continue
+        # Исключаем секционные колонки (содержат паттерны разделов)
+        text = pd.Series(non_empty)
+        if _SECTION_RE.search(text.iloc[0] if len(text) > 0 else ""):
+            continue
+        # Проверяем, что большинство значений НЕ являются секционными
+        section_count = sum(1 for v in non_empty if _SECTION_RE.search(str(v)))
+        if section_count > len(non_empty) * 0.5:
+            continue
+        lengths = text.str.len()
+        median_len = lengths.median()
+        if median_len < 15:
+            type_mark_col = col_idx
+            break
+
+    # Если short колонка не найдена — type_mark = name
+    if type_mark_col is None and name_col is not None:
+        type_mark_col = name_col
+
+    # --- Собираем результат ---
     col_map: dict[str, int] = {}
     if type_mark_col is not None:
         col_map["type_mark"] = type_mark_col
     if name_col is not None:
         col_map["name"] = name_col
-    if unit_col is not None:
-        col_map["unit"] = unit_col
-    if quantity_col is not None:
-        col_map["quantity"] = quantity_col
-    if note_col is not None:
-        col_map["note"] = note_col
-
-    # type_mark обязателен
-    if "type_mark" not in col_map:
-        raise SpecParseError("Не распознана структура таблицы СО")
+    col_map["unit"] = unit_col
+    col_map["quantity"] = quantity_col
 
     logger.debug("Определены колонки: {}", col_map)
 
     return col_map
 
-
-def _find_col_by_keywords(
-    header_rows: pd.DataFrame,
-    col_idx: int,
-    keywords: list[str],
-) -> int | None:
-    """Проверить, содержит ли колонка хотя бы одно ключевое слово.
-
-    Args:
-        header_rows: Первые 20 строк DataFrame.
-        col_idx: Индекс колонки.
-        keywords: Список ключевых слов.
-
-    Returns:
-        col_idx, если найдено совпадение, иначе None.
-    """
-    for row_idx in range(header_rows.shape[0]):
-        cell = str(header_rows.iloc[row_idx, col_idx]).lower()
-        if any(kw in cell for kw in keywords):
-            return col_idx
-    return None
 
 
 def _detect_sections(df: pd.DataFrame) -> dict[int, str]:
@@ -481,6 +689,27 @@ def _extract_items(
         if "note" in col_map:
             note = str(row.iloc[col_map["note"]]).strip()
 
+        # --- ПРОВЕРКА: пропускаем секции и мусор ---
+        # Проверяем type_mark: если пустой — пропускаем
+        if not type_mark:
+            logger.debug("Пропущена строка {} (пустой type_mark)", row_idx)
+            continue
+
+        # Проверяем unit: если пустой или не найден в справочнике — пропускаем
+        if not unit or not find_unit(unit):
+            logger.debug("Пропущена строка {} (невалидный unit: {})", row_idx, unit)
+            continue
+
+        # Проверяем quantity: если не число — пропускаем
+        try:
+            qty_val = pd.to_numeric(str(quantity_raw).strip(), errors="coerce")
+            if pd.isna(qty_val):
+                logger.debug("Пропущена строка {} (невалидный quantity: {})", row_idx, quantity_raw)
+                continue
+        except (ValueError, TypeError):
+            logger.debug("Пропущена строка {} (невалидный quantity: {})", row_idx, quantity_raw)
+            continue
+
         # Применяем ffill ТОЛЬКО для section
         section = current_section if current_section else ""
 
@@ -557,19 +786,44 @@ def _validate_items(df: pd.DataFrame) -> None:
         df: DataFrame с извлечёнными данными.
 
     Raises:
-        SpecParseError: Если type_mark пустой или quantity не число.
+        SpecParseError: Если quantity не число.
     """
-    # Проверяем type_mark
+    # type_mark может быть пустым если name не пустой — это допустимо
+    # (в реальных СО иногда нет типа/марки, но есть наименование)
     empty_type = df["type_mark"].astype(str).str.strip().eq("")
-    if empty_type.any():
-        # Находим первую проблемную строку
-        bad_row = df.loc[empty_type, "row_id"].iloc[0]
-        raise SpecParseError(f"Колонка «Тип/Марка» пуста для строки {bad_row}")
+    has_name = df["name"].astype(str).str.strip().ne("")
+    # Ошибка только если type_mark пустой И name тоже пустой
+    both_empty = empty_type & ~has_name
+    if both_empty.any():
+        bad_row = df.loc[both_empty, "row_id"].iloc[0]
+        raise SpecParseError(
+            f"Колонки «Тип/Марка» и «Наименование» пусты для строки {bad_row}"
+        )
 
-    # Проверяем quantity
+    # Проверяем quantity (игнорируем секционные/шапочные строки)
     if "quantity" in df.columns:
         qty_series = pd.to_numeric(df["quantity"], errors="coerce")
-        invalid_qty = qty_series.isna() & df["quantity"].astype(str).str.strip().ne("")
+        # Игнорируем: пустые quantity, и строки где type_mark пустой
+        # (это секционные/шапочные строки)
+        empty_type = df["type_mark"].astype(str).str.strip().eq("")
+        is_section = df["quantity"].astype(str).apply(
+            lambda x: bool(_SECTION_RE.search(str(x).strip()))
+        )
+        # Игнорир��ем строки где quantity == type_mark (секционные строки
+        # где текст скопирован во все колонки)
+        qty_equals_type = (
+            df["quantity"].astype(str).str.strip()
+            == df["type_mark"].astype(str).str.strip()
+        )
+        is_text_qty = (
+            qty_series.isna()
+            & df["quantity"].astype(str).str.strip().ne("")
+        )
+        # Ошибка только если quantity — нечисловое, type_mark не пустой,
+        # и это НЕ секция, и quantity != type_mark
+        invalid_qty = (
+            is_text_qty & ~empty_type & ~is_section & ~qty_equals_type
+        )
         if invalid_qty.any():
             bad_row = df.loc[invalid_qty, "row_id"].iloc[0]
             bad_value = df.loc[invalid_qty, "quantity"].iloc[0]

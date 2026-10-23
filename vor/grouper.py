@@ -89,6 +89,8 @@ def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
             key[3],
             key[4],
         )
+        if work_item is None:
+            continue
         work_items.append(work_item)
 
     # 4. Сортировка по min row_id (сохранение порядка СО)
@@ -123,42 +125,53 @@ def _absorb_insulation(
 ) -> tuple[dict[tuple, list[SpecItem]], set[tuple]]:
     """Поглотить изоляцию в трубы (замечание №3).
 
-    Если есть группа insulation и группа pipes для того же section:
-    - Пометить pipes как has_insulation.
-    - Удалить insulation из groups.
-    Исключение: если в type_mark есть "окожушка" — не поглощать.
+    Привязка по diameter: изоляция ⌀50 поглощается трубами ⌀50.
+    Если для диаметра нет труб — изоляция остаётся отдельной строкой.
+    Окожушка не поглощается.
 
     Args:
         groups: Словарь группировки {key: [SpecItem]}.
 
     Returns:
-        Кортеж (обновлённый словарь групп, набор ключей с изоляцией).
+        Кортеж (обновлённый словарь групп, набор ключей труб с изоляцией).
     """
-    insulation_group: tuple | None = None
-    pipes_group: tuple | None = None
+    insulation_by_diameter: dict[int, list[tuple]] = defaultdict(list)
+    pipes_by_diameter: dict[int, list[tuple]] = defaultdict(list)
 
     for key, group_list in groups.items():
         block = key[0]
+        diameter = key[4]
+
+        if diameter is None:
+            continue
 
         if block == "Тепловая изоляция трубопроводов" and not _is_duct_cover(
             group_list
         ):
-            insulation_group = key
+            insulation_by_diameter[diameter].append(key)
 
         if block == "Трубопроводы":
-            pipes_group = key
+            pipes_by_diameter[diameter].append(key)
 
     has_insulation_keys: set[tuple] = set()
 
-    if insulation_group is not None and pipes_group is not None:
-        has_insulation_keys.add(pipes_group)
+    for diameter, ins_keys in insulation_by_diameter.items():
+        pipe_keys = pipes_by_diameter.get(diameter, [])
+        if not pipe_keys:
+            continue
+
+        for pipe_key in pipe_keys:
+            has_insulation_keys.add(pipe_key)
+
+        for ins_key in ins_keys:
+            del groups[ins_key]
 
         logger.info(
-            "Поглощение изоляции: has_insulation=True (section=%s)",
-            pipes_group[1],
+            "Поглощение изоляции: diameter=DN%s, труб=%d, изоляций=%d",
+            diameter,
+            len(pipe_keys),
+            len(ins_keys),
         )
-
-        del groups[insulation_group]
 
     return groups, has_insulation_keys
 
@@ -189,7 +202,7 @@ def _create_work_item(
     type_mark: str | None = None,
     material: str | None = None,
     diameter: int | None = None,
-) -> WorkItem:
+) -> WorkItem | None:
     """Создать WorkItem из группы SpecItem.
 
     Args:
@@ -205,6 +218,15 @@ def _create_work_item(
     Returns:
         Сформированный WorkItem.
     """
+    # Пропускаем позиции с пустым block
+    if not block:
+        source_row_ids = [item.row_id for item in items]
+        logger.debug(
+            "Пропущена позиция: block не определён, row_ids=%s",
+            source_row_ids,
+        )
+        return None
+
     source_row_ids = [item.row_id for item in items]
     quantity = sum(item.quantity for item in items)
 

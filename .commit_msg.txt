@@ -1,0 +1,10 @@
+fix(parser,grouper): контент-базированное определение колонок + поглощение изоляции по diameter
+
+- _detect_columns: определение по содержимому (unit=exact match, quantity=чистые числа, name=max unique, type_mark=median_len<15)
+- _absorb_insulation: привязка по diameter вместо section
+- INS-001: critical → warning (осталась отдельной строкой — не фатально)
+- _create_work_item: возвращает WorkItem | None, пропускает пустой block
+- ВК.yaml: добавлены паттерны изоляции (k-flex, цилиндр, wired mat, rw)
+- spec_layouts.yaml: новый файл-override для раскладки колонок
+- test_grouper.py: diameter=50 на insulation в test_group_absorb_insulation
+- test_spec_parser.py: тесты контент-базированного определения

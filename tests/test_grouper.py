@@ -311,6 +311,8 @@ def test_group_absorb_insulation():
         name="Скорлупа",
         unit="м.п.",
         quantity=5.0,
+        material="сталь",
+        diameter=50,
         source_sheet="Лист 1",
     )
     insulation_item.block = "Тепловая изоляция трубопроводов"

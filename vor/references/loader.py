@@ -217,6 +217,35 @@ def load_validators(discipline: str) -> list[dict[str, Any]]:
     return rules
 
 
+@functools.cache
+def load_spec_layouts() -> dict[str, int] | None:
+    """Загрузить шаблон раскладки колонок спецификации (опционально).
+
+    Если файл не найден или пуст — возвращает None.
+    Используется как override для контент-базированного определения.
+
+    Returns:
+        Словарь {ключ: 0-based индекс} или None.
+    """
+    path = _resolve_path("spec_layouts.yaml")
+    if not path.exists():
+        return None
+    try:
+        with path.open(encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except yaml.YAMLError as e:
+        logger.warning("Ошибка парсинга spec_layouts.yaml: {}", e)
+        return None
+    if not isinstance(data, dict):
+        return None
+    allowed_keys = {"type_mark", "name", "unit", "quantity"}
+    result: dict[str, int] = {}
+    for key in allowed_keys:
+        if key in data and isinstance(data[key], int):
+            result[key] = data[key]
+    return result if result else None
+
+
 # ========================================
 # ПОИСК
 # ========================================
@@ -310,4 +339,5 @@ def clear_cache() -> None:
     load_blocks.cache_clear()
     load_templates.cache_clear()
     load_validators.cache_clear()
+    load_spec_layouts.cache_clear()
     logger.debug("Кэш справочников очищен")
