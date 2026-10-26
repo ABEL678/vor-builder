@@ -193,7 +193,7 @@ def _insulation_separate_line(
             ValidationError(
                 rule_id=_CHECK_RULE_ID,
                 severity="warning",
-                message="Изоляция должна быть отдельной строкой",
+                message="Изоляция не поглощена трубой (осталась отдельной строкой)",
                 work_name=work_item.work_name,
                 source_row_ids=work_item.source_row_ids,
             )

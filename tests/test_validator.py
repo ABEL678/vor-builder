@@ -301,13 +301,17 @@ def test_insulation_separate_pass_not_insulation_block(valid_work_item):
 
 
 def test_insulation_separate_fail_block_contains_pattern(valid_work_item):
-    """Блок содержит «Тепловая изоляция» — ошибка (не поглощена)."""
+    """Блок содержит «Тепловая изоляция» — warning (не поглощена)."""
     valid_work_item.block = "Тепловая изоляция трубопроводов"
     errors = _CHECKS["insulation_separate_line"](
         valid_work_item, {"block_pattern": "Тепловая изоляция"}
     )
     assert len(errors) == 1
     assert errors[0].severity == "warning"
+    assert (
+        errors[0].message
+        == "Изоляция не поглощена трубой (осталась отдельной строкой)"
+    )
 
 
 # ========================

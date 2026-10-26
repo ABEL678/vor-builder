@@ -32,11 +32,11 @@ rules:
     message: "Количество должно быть > 0"
 
   - id: INS-001
-    severity: critical
+    severity: warning
     check: insulation_separate_line
     params:
       block_pattern: "Тепловая изоляция"
-    message: "Изоляция должна быть отдельной строкой"
+    message: "Изоляция не поглощена трубой (осталась отдельной строкой)"
 
   - id: VAL-001
     severity: critical
