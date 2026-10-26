@@ -84,3 +84,11 @@ docs/*
 COMMIT_MSG.txt
 .gitmsg*
 .git_commit_msg.txt
+
+# --- Kilo и временная диагностика ---
+.kilo/
+.nicegui/
+_diag_*.py
+_diag_*.txt
+_git.py
+data/output/*.txt
