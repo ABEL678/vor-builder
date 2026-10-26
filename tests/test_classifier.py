@@ -232,6 +232,53 @@ def test_classify_first_match_wins():
 
 
 # ========================
+# ПАТТЕРНЫ ВК (2.11k)
+# ========================
+
+
+def test_classify_new_vk_patterns():
+    """Новые паттерны ВК: установка, фланец, воздухоотводчик."""
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            code="",
+            type_mark="Hydro-ME 5 CRVE 20-7",
+            name="Установка повышения давления",
+            unit="шт.",
+            quantity=1.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            code="",
+            type_mark="ГОСТ 33259-2015",
+            name="Фланец стальной плоский DN125",
+            unit="шт.",
+            quantity=2.0,
+            source_sheet="Лист 1",
+        ),
+        SpecItem(
+            row_id=3,
+            section="В1",
+            code="",
+            type_mark="Воздухоотводчик автоматический",
+            name="Воздухоотводчик",
+            unit="шт.",
+            quantity=3.0,
+            source_sheet="Лист 1",
+        ),
+    ]
+
+    result = classify_items(items, "ВК")
+
+    assert result[0].block == "Оборудование"
+    assert result[1].block == "Фитинги и соединители"
+    assert result[2].block == "Арматура и КИП"
+
+
+# ========================
 # МОДЕЛЬ
 # ========================
 

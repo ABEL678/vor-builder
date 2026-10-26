@@ -709,24 +709,24 @@ def _filter_items(df: pd.DataFrame) -> pd.DataFrame:
 def _validate_items(df: pd.DataFrame) -> pd.DataFrame:
     """Базовая валидация перед конвертацией в SpecItem.
 
-    Строки с пустым type_mark пропускаются (с предупреждением),
-    некорректное количество — ошибка.
+    Строки с пустым type_mark НЕ пропускаются (только warning в лог):
+    такие позиции могут быть валидны, если заполнены name/unit/quantity.
+    Некорректное количество — ошибка.
 
     Args:
         df: DataFrame с извлечёнными данными.
 
     Returns:
-        Отфильтрованный DataFrame.
+        DataFrame без изменений (кроме проверки quantity).
 
     Raises:
         SpecParseError: Если quantity не число.
     """
-    # Проверяем type_mark
+    # Проверяем type_mark — только предупреждаем, не фильтруем
     empty_type = df["type_mark"].astype(str).str.strip().eq("")
     if empty_type.any():
         bad_rows = df.loc[empty_type, "row_id"].tolist()
-        logger.warning("Пропущены строки с пустым type_mark: {}", bad_rows)
-        df = df[~empty_type].copy()
+        logger.warning("Строки с пустым type_mark (оставлены): {}", bad_rows)
 
     # Проверяем quantity
     if "quantity" in df.columns:
@@ -747,6 +747,10 @@ def _to_spec_items(
     source_sheet: str = "",
 ) -> list[SpecItem]:
     """Конвертировать DataFrame в list[SpecItem].
+
+    Позиции с пустым type_mark не пропускаются: в качестве типа/марки
+    используется name. Пропускаются только строки, где пуста unit
+    или quantity == 0.
 
     Args:
         df: DataFrame с извлечёнными данными.
@@ -779,14 +783,20 @@ def _to_spec_items(
             skipped += 1
             continue
 
+        # Пустой type_mark — не пропускаем: используем name как тип/марку.
+        type_mark = str(row["type_mark"]).strip()
+        name = str(row["name"]).strip()
+        if not type_mark:
+            type_mark = name
+
         code = str(row["code"]).strip() if "code" in df.columns else ""
 
         item = SpecItem(
             row_id=row_id,
             section=str(row["section"]).strip(),
             code=code,
-            type_mark=str(row["type_mark"]).strip(),
-            name=str(row["name"]).strip(),
+            type_mark=type_mark,
+            name=name,
             unit=unit,
             quantity=quantity,
             note=str(row["note"]).strip() if str(row["note"]).strip() else None,

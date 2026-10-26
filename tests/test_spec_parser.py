@@ -291,7 +291,7 @@ class TestParseSpec:
             parse_spec(path)
 
     def test_parse_empty_type_mark(self, tmp_path: Path) -> None:
-        """Пустой type_mark → строка пропускается, парсинг не падает."""
+        """Пустой type_mark → позиция сохраняется, type_mark = name."""
         wb = openpyxl.Workbook()
         ws = wb.active
         ws["A1"] = "№"
@@ -315,7 +315,9 @@ class TestParseSpec:
 
         items = parse_spec(path)
 
-        assert items == []
+        assert len(items) == 1
+        assert items[0].name == "Труба"
+        assert items[0].type_mark == "Труба"
 
     def test_parse_nonexistent_file(self, tmp_path: Path) -> None:
         """Файл не найден → FileNotFoundError."""
@@ -563,11 +565,13 @@ class TestPositionalScheme:
     def test_parse_positional_empty_type_mark(
         self, positional_empty_type: Path
     ) -> None:
-        """Позиция с пустым type_mark пропускается, не падает."""
+        """Позиция с пустым type_mark не пропускается: type_mark = name."""
         items = parse_spec(positional_empty_type)
 
-        assert len(items) == 1
+        assert len(items) == 2
         assert items[0].type_mark == "Сталь"
+        assert items[1].name == "Кран шаровый"
+        assert items[1].type_mark == "Кран шаровый"
 
     def test_parse_positional_no_sections(
         self, positional_no_sections: Path
