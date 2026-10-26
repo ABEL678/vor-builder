@@ -95,17 +95,25 @@ def _block_not_empty(
 
 
 def _material_present(
-    work_item: WorkItem, _params: dict[str, Any]
+    work_item: WorkItem, params: dict[str, Any]
 ) -> list[ValidationError]:
     """Проверить, что материал указан.
 
+    Проверка имеет смысл только для блоков, перечисленных в params
+    ("blocks"): трубы и изоляция. Для арматуры, оборудования,
+    водомерных узлов и санитарных приборов материал не требуется.
+
     Args:
         work_item: Позиция ВОР.
-        params: Не используется.
+        params: Словарь с необязательным ключом "blocks" (list[str]).
 
     Returns:
-        Список ошибок (пустой — если материал есть).
+        Список ошибок (пустой — если материал есть или блок не проверяется).
     """
+    blocks: list[str] = params.get("blocks", [])
+    if blocks and work_item.block not in blocks:
+        return []
+
     if work_item.material is None:
         return [
             ValidationError(
@@ -120,17 +128,24 @@ def _material_present(
 
 
 def _diameter_present(
-    work_item: WorkItem, _params: dict[str, Any]
+    work_item: WorkItem, params: dict[str, Any]
 ) -> list[ValidationError]:
     """Проверить, что диаметр указан.
 
+    Проверка имеет смысл только для блоков, перечисленных в params
+    ("blocks"): трубы и изоляция.
+
     Args:
         work_item: Позиция ВОР.
-        params: Не используется.
+        params: Словарь с необязательным ключом "blocks" (list[str]).
 
     Returns:
-        Список ошибок (пустой — если диаметр есть).
+        Список ошибок (пустой — если диаметр есть или блок не проверяется).
     """
+    blocks: list[str] = params.get("blocks", [])
+    if blocks and work_item.block not in blocks:
+        return []
+
     if work_item.diameter is None:
         return [
             ValidationError(
@@ -169,90 +184,32 @@ def _quantity_positive(
     return []
 
 
-def _insulation_separate_line(
+def _block_allowed(
     work_item: WorkItem, params: dict[str, Any]
 ) -> list[ValidationError]:
-    """Проверить, что изоляция не была поглощена grouper'ом.
-
-    Grouper (1.12) поглощает изоляцию в трубы — объединяет одинаковые
-    изоляции в одну WorkItem. Появление отдельной WorkItem с блоком
-    "Тепловая изоляция" означает, что изоляция не была поглощена —
-    это аномалия.
+    """Проверить, что блок входит в список допустимых.
 
     Args:
         work_item: Позиция ВОР.
-        params: Словарь с ключом "block_pattern" (str).
+        params: Словарь с ключом "allowed_blocks" (list[str]).
 
     Returns:
-        Список ошибок (пустой — если блок не содержит паттерн).
+        Список ошибок (пустой — если блок допустим).
     """
-    block_pattern: str = params.get("block_pattern", "Тепловая изоляция")
+    allowed_blocks: list[str] = params.get("allowed_blocks", [])
 
-    if block_pattern and block_pattern in work_item.block:
-        return [
-            ValidationError(
-                rule_id=_CHECK_RULE_ID,
-                severity="warning",
-                message="Изоляция не поглощена трубой (осталась отдельной строкой)",
-                work_name=work_item.work_name,
-                source_row_ids=work_item.source_row_ids,
-            )
-        ]
-    return []
+    if allowed_blocks and work_item.block in allowed_blocks:
+        return []
 
-
-def _block_is_valves(
-    work_item: WorkItem, params: dict[str, Any]
-) -> list[ValidationError]:
-    """Проверить, что блок не в списке запрещённых (вентили).
-
-    Args:
-        work_item: Позиция ВОР.
-        params: Словарь с ключом "forbidden_blocks" (list[str]).
-
-    Returns:
-        Список ошибок (пустой — если блок не запрещён).
-    """
-    forbidden_blocks: list[str] = params.get("forbidden_blocks", [])
-
-    if work_item.block in forbidden_blocks:
-        return [
-            ValidationError(
-                rule_id=_CHECK_RULE_ID,
-                severity="critical",
-                message="Блок должен быть «Арматура и КИП», не «Трубопроводная арматура»",
-                work_name=work_item.work_name,
-                source_row_ids=work_item.source_row_ids,
-            )
-        ]
-    return []
-
-
-def _no_water_meter_block(
-    work_item: WorkItem, params: dict[str, Any]
-) -> list[ValidationError]:
-    """Проверить, что блок не "Водомерные узлы".
-
-    Args:
-        work_item: Позиция ВОР.
-        params: Словарь с ключом "forbidden_blocks" (list[str]).
-
-    Returns:
-        Список ошибок (пустой — если блок не запрещён).
-    """
-    forbidden_blocks: list[str] = params.get("forbidden_blocks", [])
-
-    if work_item.block in forbidden_blocks:
-        return [
-            ValidationError(
-                rule_id=_CHECK_RULE_ID,
-                severity="critical",
-                message="Блок «Водомерные узлы» исключён",
-                work_name=work_item.work_name,
-                source_row_ids=work_item.source_row_ids,
-            )
-        ]
-    return []
+    return [
+        ValidationError(
+            rule_id=_CHECK_RULE_ID,
+            severity="critical",
+            message=f"Блок «{work_item.block}» не входит в допустимые: {allowed_blocks}",
+            work_name=work_item.work_name,
+            source_row_ids=work_item.source_row_ids,
+        )
+    ]
 
 
 def _order_preserved(
@@ -312,9 +269,7 @@ _CHECKS: dict[str, CheckFunc] = {
     "material_present": _material_present,
     "diameter_present": _diameter_present,
     "quantity_positive": _quantity_positive,
-    "insulation_separate_line": _insulation_separate_line,
-    "block_is_valves": _block_is_valves,
-    "no_water_meter_block": _no_water_meter_block,
+    "block_allowed": _block_allowed,
 }
 
 # Отдельный реестр для check-функций, принимающих весь список
@@ -364,14 +319,15 @@ def validate(items: list[WorkItem], discipline: str = "ВК") -> list[Validation
         message = rule.get("message", "")
 
         check_fn = _CHECKS.get(check_name)
+        check_list_fn = _CHECKS_LIST.get(check_name)
 
-        if check_fn is None:
+        if check_fn is None and check_list_fn is None:
             logger.error("Неизвестный check: {}", check_name)
             continue
 
-        # Нюанс: order_preserved принимает весь список, а не один item
-        if check_name == "order_preserved":
-            rule_errors = _CHECKS_LIST["order_preserved"](items, params)
+        # Часть проверок работает со всем списком, а не с одним item
+        if check_list_fn is not None:
+            rule_errors = check_list_fn(items, params)
         else:
             rule_errors = []
             for item in items:

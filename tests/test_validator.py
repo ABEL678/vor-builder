@@ -1,14 +1,12 @@
 """Тесты для валидатора (validator.py).
 
-Проверяют 9 правил валидации:
+Проверяют 7 правил валидации:
 - GEN-001: must_contain_any
 - GEN-002: block_not_empty
-- GEN-003: material_present
-- GEN-004: diameter_present
+- GEN-003: material_present (только трубы/изоляция)
+- GEN-004: diameter_present (только трубы/изоляция)
 - GEN-005: quantity_positive
-- INS-001: insulation_separate_line
-- VAL-001: block_is_valves
-- VAL-002: no_water_meter_block
+- VAL-001: block_allowed
 - ORD-001: order_preserved
 """
 
@@ -110,16 +108,14 @@ def test_load_rules_returns_list():
 
 
 def test_all_checks_registered():
-    """Все 8 item-level check-функций в _CHECKS."""
+    """Все item-level check-функции в _CHECKS."""
     expected = {
         "must_contain_any",
         "block_not_empty",
         "material_present",
         "diameter_present",
         "quantity_positive",
-        "insulation_separate_line",
-        "block_is_valves",
-        "no_water_meter_block",
+        "block_allowed",
     }
     assert set(_CHECKS.keys()) == expected
 
@@ -240,6 +236,26 @@ def test_material_present_fail(valid_work_item):
     assert errors[0].severity == "warning"
 
 
+def test_material_present_skips_other_blocks(valid_work_item):
+    """Блок вне params.blocks — материал не требуется."""
+    valid_work_item.block = "Оборудование"
+    valid_work_item.material = None
+    errors = _CHECKS["material_present"](
+        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
+    )
+    assert errors == []
+
+
+def test_material_present_checked_for_pipes(valid_work_item):
+    """Блок «Трубопроводы» входит в params.blocks — проверяется."""
+    valid_work_item.block = "Трубопроводы"
+    valid_work_item.material = None
+    errors = _CHECKS["material_present"](
+        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
+    )
+    assert len(errors) == 1
+
+
 # ========================
 # GEN-004: diameter_present
 # ========================
@@ -258,6 +274,26 @@ def test_diameter_present_fail(valid_work_item):
     errors = _CHECKS["diameter_present"](valid_work_item, {})
     assert len(errors) == 1
     assert errors[0].severity == "warning"
+
+
+def test_diameter_present_skips_other_blocks(valid_work_item):
+    """Блок вне params.blocks — диаметр не требуется."""
+    valid_work_item.block = "Трубопроводная арматура"
+    valid_work_item.diameter = None
+    errors = _CHECKS["diameter_present"](
+        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
+    )
+    assert errors == []
+
+
+def test_diameter_present_checked_for_insulation(valid_work_item):
+    """Блок «Тепловая изоляция» входит в params.blocks — проверяется."""
+    valid_work_item.block = "Тепловая изоляция"
+    valid_work_item.diameter = None
+    errors = _CHECKS["diameter_present"](
+        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
+    )
+    assert len(errors) == 1
 
 
 # ========================
@@ -287,79 +323,39 @@ def test_quantity_negative_fail(valid_work_item):
 
 
 # ========================
-# INS-001: insulation_separate_line
+# VAL-001: block_allowed
 # ========================
 
+ALLOWED_BLOCKS = [
+    "Оборудование",
+    "Трубопроводная арматура",
+    "Водомерные узлы",
+    "Трубопроводы",
+    "Тепловая изоляция",
+    "Санитарные приборы",
+    "Прочее",
+]
 
-def test_insulation_separate_pass_not_insulation_block(valid_work_item):
-    """Блок не содержит паттерн изоляции — ошибок нет."""
-    valid_work_item.block = "Трубопроводы"
-    errors = _CHECKS["insulation_separate_line"](
-        valid_work_item, {"block_pattern": "Тепловая изоляция"}
+
+@pytest.mark.parametrize("block", ALLOWED_BLOCKS)
+def test_block_allowed_pass(valid_work_item, block):
+    """Каждый блок эталона (+ «Прочее») допустим — ошибок нет."""
+    valid_work_item.block = block
+    errors = _CHECKS["block_allowed"](
+        valid_work_item, {"allowed_blocks": ALLOWED_BLOCKS}
     )
     assert errors == []
 
 
-def test_insulation_separate_fail_block_contains_pattern(valid_work_item):
-    """Блок содержит «Тепловая изоляция» — warning (не поглощена)."""
-    valid_work_item.block = "Тепловая изоляция трубопроводов"
-    errors = _CHECKS["insulation_separate_line"](
-        valid_work_item, {"block_pattern": "Тепловая изоляция"}
-    )
-    assert len(errors) == 1
-    assert errors[0].severity == "warning"
-    assert (
-        errors[0].message
-        == "Изоляция не поглощена трубой (осталась отдельной строкой)"
-    )
-
-
-# ========================
-# VAL-001: block_is_valves
-# ========================
-
-
-def test_block_is_valves_pass(valid_work_item):
-    """Блок не запрещён — ошибок нет."""
+def test_block_allowed_fail_unknown(valid_work_item):
+    """Неизвестный блок — ошибка."""
     valid_work_item.block = "Арматура и КИП"
-    errors = _CHECKS["block_is_valves"](
-        valid_work_item, {"forbidden_blocks": ["Трубопроводная арматура"]}
-    )
-    assert errors == []
-
-
-def test_block_is_valves_fail(valid_work_item):
-    """Блок запрещён — ошибка."""
-    valid_work_item.block = "Трубопроводная арматура"
-    errors = _CHECKS["block_is_valves"](
-        valid_work_item, {"forbidden_blocks": ["Трубопроводная арматура"]}
+    errors = _CHECKS["block_allowed"](
+        valid_work_item, {"allowed_blocks": ALLOWED_BLOCKS}
     )
     assert len(errors) == 1
     assert errors[0].severity == "critical"
-
-
-# ========================
-# VAL-002: no_water_meter_block
-# ========================
-
-
-def test_no_water_meter_pass(valid_work_item):
-    """Блок не «Водомерные узлы» — ошибок нет."""
-    valid_work_item.block = "Трубопроводы"
-    errors = _CHECKS["no_water_meter_block"](
-        valid_work_item, {"forbidden_blocks": ["Водомерные узлы"]}
-    )
-    assert errors == []
-
-
-def test_no_water_meter_fail(valid_work_item):
-    """Блок «Водомерные узлы» — ошибка."""
-    valid_work_item.block = "Водомерные узлы"
-    errors = _CHECKS["no_water_meter_block"](
-        valid_work_item, {"forbidden_blocks": ["Водомерные узлы"]}
-    )
-    assert len(errors) == 1
-    assert errors[0].severity == "critical"
+    assert "не входит в допустимые" in errors[0].message
 
 
 # ========================
@@ -591,8 +587,7 @@ def test_validate_all_pass():
     ]
     errors = validate(items, "ВК")
     # GEN-001 pass, GEN-002 pass, GEN-003 pass, GEN-004 pass,
-    # GEN-005 pass, INS-001 pass, VAL-001 pass, VAL-002 pass,
-    # ORD-001 pass (1 item)
+    # GEN-005 pass, VAL-001 pass, ORD-001 pass (1 item)
     assert errors == []
 
 
@@ -622,3 +617,39 @@ def test_validate_multiple_errors():
     warning_count = sum(1 for e in errors if e.severity == "warning")
     assert critical_count >= 2
     assert warning_count >= 2
+
+
+def test_validate_runs_order_preserved():
+    """validate() действительно вызывает ORD-001 для всего списка."""
+    items = [
+        WorkItem(
+            source_row_ids=[3],
+            discipline="ВК",
+            block="Трубопроводная арматура",
+            system="В1.2",
+            work_name="Установка крана",
+            unit="шт.",
+            quantity=5.0,
+            work_type=WorkType.INSTALLATION,
+            type_mark="кран",
+        ),
+        WorkItem(
+            source_row_ids=[1],
+            discipline="ВК",
+            block="Трубопроводы",
+            system="В1.2",
+            work_name="Монтаж трубопровода",
+            unit="м.п.",
+            quantity=10.0,
+            work_type=WorkType.MONTAGE,
+            type_mark="труба",
+            material="сталь",
+            diameter=50,
+        ),
+    ]
+    errors = validate(items, "ВК")
+
+    ord_errors = [e for e in errors if e.rule_id == "ORD-001"]
+    assert len(ord_errors) == 1
+    assert ord_errors[0].severity == "critical"
+    assert ord_errors[0].message == "Порядок позиций ВОР должен соответствовать СО"
