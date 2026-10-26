@@ -7,8 +7,8 @@
 **Версия:** 1.0
 **Дата:** 26.10.2026
 **Текущий этап:** Этап 2 — UI на NiceGUI
-**Текущая сессия:** 2.11j-fix + 2.11k (закрыты),
-следующая — 2.11k-fix
+**Текущая сессия:** 2.11m-fix + 2.11h + 2.11q (закрыты),
+следующая — 2.11o
 
 ---
 
@@ -412,11 +412,28 @@
   `_validate_items` только предупреждает, строки не отбрасываются;
   в `_to_spec_items` fallback `type_mark = name`. Реальная СО:
   3006 позиций (было 1680).
-- [ ] **2.11k-fix — fallback block="Прочее" в grouper.py.**
-  `WorkItem.block` имеет `min_length=1`; 497 неклассифицированных
-  позиций (`block=None`/`""`) валят генерацию. Нужен fallback
-  `block="Прочее"` + warning в `_create_work_item` и тест
-  `test_group_unclassified_fallback`.
+- [x] **2.11k-fix — fallback block="Прочее" — закрыто.**
+  `_create_work_item` подставляет «Прочее» + warning;
+  `test_group_unclassified_fallback` добавлен.
+- [x] **2.11m-fix — name в WorkItem + гомоглифы — закрыто.**
+  `WorkItem.name`, `name=items[0].name`, `type_mark` из оригинала,
+  `restore_latin_homoglyphs` для type_mark и name.
+  `name_populated = 2388/2388`.
+- [x] **2.11h — блоки по эталону + грамматика — закрыто.**
+  6 блоков эталона, `_BLOCK_TO_WORK_TYPE`, шаблоны,
+  `name_genitive` без снятия слов. 2388 WorkItem: 2324 шаблон /
+  64 fallback.
+- [x] **2.11q — валидация под блоки эталона — закрыто.**
+  `block_allowed`, удалены VAL-002/INS-001, GEN-001 + «Устройство»,
+  GEN-003/004 только трубы/изоляция, ORD-001 реально запускается.
+  Ошибок 4801 → 566.
+- [ ] **2.11o — ⌀, материал, единицы (м.п.)** для труб и изоляции.
+- [ ] **2.11e — формулировки ПНР/участия.**
+- [ ] **2.11h-fix — окожушка и прошивные маты.**
+- [ ] **2.11r — 69 critical ORD-001** (пересечение source_row_ids
+  при группировке) — отдельный разбор grouper.
+- [ ] **2.11q-fix — 437 warning GEN-003 + 60 GEN-004** — пробелы
+  normalizer (материал/диаметр для труб и изоляции).
 - [ ] GPU (для этапа 6) — есть ли.
 - [ ] Путь к репозиторию — `C:\Users\ABEL\PycharmProjects\vor-builder` (подтверждено).
 - [x] GitHub-репозиторий — `ABEL678/vor-builder` (создан).
@@ -469,6 +486,9 @@
 | 26.10.2026 | 2.11j | `spec_parser.py` под ГОСТ 21.110: добавлена `_detect_columns_positional` (name=1, type_mark=2, code=3, unit=5, quantity=6) и fallback в `_detect_columns`; `_detect_sections(df, col_map)` игнорирует колонку A и чистит LRM/RLM; `_validate_items` возвращает df и не падает на пустом type_mark; секции пропускаются в `_extract_items`; `_filter_items` — новая формула валидности (У-2); `_to_spec_items` — nan-fix (У-1) и пропуск пустой unit/quantity=0; код из D извлекается. Исправлено дублирование названий секций при merged cells. +4 теста позиционной схемы. 387 тестов зелёных, ruff чистый. Реальная СО: 1680 позиций, 0 пропущено. Генерация упала в classifier.py/grouper.py (`block=""`, 691 не классифицировано) — открыты 2.11k и 2.11j-fix (1326 из 3022 отброшено из-за пустого type_mark). |
 | 26.10.2026 | 2.11j-fix | `_validate_items` больше не отбрасывает позиции с пустым `type_mark` (только warning); в `_to_spec_items` fallback `type_mark = name`. Тесты `test_parse_empty_type_mark` и `test_parse_positional_empty_type_mark` обновлены. Реальная СО: 3006 позиций (было 1680). 388 тестов зелёных. |
 | 26.10.2026 | 2.11k | Расширены паттерны `blocks/ВК.yaml`: equipment («установка», «шкаф управления», «водоподготовк», «счетчик»), fittings («фланец », «тройник», «муфта», «колено», «вставка», «компенсатор», «отводы»), valves («воздухоотводчик», «затвор», «регулятор», «вентиль», «манометр»), insulation («окожуш»). Уточнены «отвод » и «фланец » из-за коллизий с «воздухоотводчик»/«межфланцевый». +тест `test_classify_new_vk_patterns`. Классификация: 2509 из 3006 (было 1603), 497 неклассифицировано (сантехника — отдельно). Открыт 2.11k-fix (fallback block="Прочее"). |
+| 26.10.2026 | 2.11m-fix | `WorkItem.name` (models.py), `grouper.py`: `name=items[0].name`, `type_mark` из оригинала (регистр Hydro-ME), `normalizer.py`: `restore_latin_homoglyphs` для type_mark и name (mixed-script токены). `name_populated = 2388/2388`. Тесты grouper на name/регистр. |
+| 26.10.2026 | 2.11h | `blocks/ВК.yaml` — 6 блоков эталона (Оборудование, Трубопроводная арматура, Водомерные узлы, Трубопроводы, Тепловая изоляция, Санитарные приборы), «Крепёж» удалён. `_BLOCK_TO_WORK_TYPE` синхронизирован, `_absorb_insulation` на новое имя. `template.py`: убрано снятие «Установка/Монтаж/Устройство», `name_genitive` склоняет name целиком (стоп на предлогах, nomn для прилагательных), первая буква строчная кроме аббревиатур. `templates/ВК.yaml` — 6 шаблонов. Fallback 64 из 2388 WorkItem. |
+| 26.10.2026 | 2.11q | Валидаторы под блоки эталона: VAL-001 `block_allowed` (6 блоков + Прочее), удалены VAL-002 и INS-001, GEN-001 + «Устройство», GEN-003/004 только «Трубопроводы»/«Тепловая изоляция». `validate()` теперь запускает ORD-001 (было молча пропускался из-за _CHECKS/_CHECKS_LIST). Ошибок 4801 → 566 (−88%): GEN-003 437, ORD-001 69, GEN-004 60. 403 теста зелёных. |
 
 ---
 
