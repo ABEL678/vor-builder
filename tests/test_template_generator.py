@@ -1,9 +1,10 @@
 """Тесты для TemplateGenerator (vor/name_generator/template.py).
 
-Покрывают 18 тест-кейсов:
-- 6 шаблонов (pipe, valve, fitting, insulation, support, equipment)
-- fallback, has_insulation, missing fields
+Покрывают:
+- шаблоны по эталону заказчика (equipment, valves, pipes, insulation)
+- fallback с name, has_insulation, missing fields
 - pymorphy3 decline, support_type
+- восстановление латиницы в артикулах (гомоглифы)
 - version, discipline param, template order
 - grouper integration
 """
@@ -17,6 +18,7 @@ from vor.name_generator.template import (
     _decline_genitive,
     _resolve_support_type,
 )
+from vor.normalizer import restore_latin_homoglyphs
 from vor.references.loader import clear_cache
 
 # ========================
@@ -42,6 +44,7 @@ def _make_work_item(
     discipline: Discipline = Discipline.ВК,
     unit: str = "м",
     quantity: float = 10.0,
+    name: str = "",
 ) -> WorkItem:
     """Создать тестовый WorkItem."""
     return WorkItem(
@@ -57,6 +60,7 @@ def _make_work_item(
         is_complex=False,
         has_insulation=has_insulation,
         type_mark=type_mark,
+        name=name,
         material=material,
         diameter=diameter,
     )
@@ -87,7 +91,7 @@ class TestTemplates:
     def test_valve_install(self):
         """Шаблон арматуры: Установка ..."""
         wi = _make_work_item(
-            block="Арматура и КИП",
+            block="Трубопроводная арматура",
             type_mark="Кран шаровый 25р",
             material=None,
             diameter=None,
@@ -98,9 +102,9 @@ class TestTemplates:
         assert "Установка" in result
 
     def test_fitting_montage(self):
-        """Шаблон фитингов: Монтаж ..."""
+        """Фитинг в блоке «Оборудование»: Монтаж ..."""
         wi = _make_work_item(
-            block="Фитинги и соединители",
+            block="Оборудование",
             type_mark="Отвод 45 25р",
             material="сталь",
             diameter=25,
@@ -108,24 +112,26 @@ class TestTemplates:
         gen = TemplateGenerator(discipline="ВК")
         result = gen.generate(wi)
         assert "Монтаж" in result
+        assert "отвода 45" in result
 
     def test_insulation(self):
-        """Шаблон изоляции: Монтаж тепловой изоляции ..."""
+        """Шаблон изоляции: Устройство тепловой изоляции ..."""
         wi = _make_work_item(
-            block="Тепловая изоляция трубопроводов",
+            block="Тепловая изоляция",
             type_mark="Вата минеральная",
             material="минеральная вата",
             diameter=50,
         )
         gen = TemplateGenerator(discipline="ВК")
         result = gen.generate(wi)
-        assert "Монтаж" in result
-        assert "изол" in result.lower()
+        assert "Устройство" in result
+        assert "изоляции" in result
+        assert "50" in result
 
     def test_support(self):
-        """Шаблон крепления: Монтаж крепления ..."""
+        """Блок «Крепёж и подвески» удалён → fallback."""
         wi = _make_work_item(
-            block="Крепёж и подвески",
+            block="Прочее",
             type_mark="Хомут ХР100",
             material=None,
             diameter=None,
@@ -133,10 +139,10 @@ class TestTemplates:
         gen = TemplateGenerator(discipline="ВК")
         result = gen.generate(wi)
         assert "Монтаж" in result
-        assert "крепления" in result
+        assert "Хомут" in result
 
     def test_equipment_install(self):
-        """Шаблон оборудования: Установка ..."""
+        """Шаблон оборудования: Монтаж <name_genitive>."""
         wi = _make_work_item(
             block="Оборудование",
             type_mark="Насос центробежный",
@@ -146,7 +152,8 @@ class TestTemplates:
         )
         gen = TemplateGenerator(discipline="ВК")
         result = gen.generate(wi)
-        assert "Установка" in result
+        assert result.startswith("Монтаж ")
+        assert "насоса центробежного" in result
 
 
 # ========================
@@ -204,7 +211,7 @@ class TestHasInsulation:
     def test_has_insulation_no_pipes(self):
         """has_insulation + не трубы → без суффикса."""
         wi = _make_work_item(
-            block="Арматура и КИП",
+            block="Трубопроводная арматура",
             type_mark="Кран шаровый",
             has_insulation=True,
         )
@@ -346,6 +353,76 @@ class TestUtilities:
         assert _collapse_whitespace("из  ⌀100") == "из ⌀100"
         assert _collapse_whitespace("  два  пробела  ") == "два пробела"
         assert _collapse_whitespace("без пробелов") == "без пробелов"
+
+
+# ========================
+# TESTS: ЭТАЛОН ЗАКАЗЧИКА
+# ========================
+
+
+class TestReferenceTemplates:
+    """Шаблоны по эталону ВОР-АТ-РД-ВК-С-00-СО12."""
+
+    def test_equipment_name_and_type_mark(self):
+        """Оборудование: name + type_mark, "Монтаж ..."."""
+        wi = _make_work_item(
+            block="Оборудование",
+            name="Установка повышения давления",
+            type_mark="Hydro-ME 5 CRVE 20-7",
+            material=None,
+            diameter=None,
+            work_type=WorkType.INSTALLATION,
+        )
+        result = TemplateGenerator(discipline="ВК").generate(wi)
+        assert result == "Монтаж установки повышения давления Hydro-ME 5 CRVE 20-7"
+
+    def test_equipment_no_skip_words(self):
+        """Слова из name не пропадают: «установка» остаётся в результате."""
+        wi = _make_work_item(
+            block="Оборудование",
+            name="Установка повышения давления",
+            type_mark="Hydro-ME 5 CRVE 20-7",
+            material=None,
+            diameter=None,
+        )
+        result = TemplateGenerator(discipline="ВК").generate(wi)
+        assert "установки" in result
+        assert "повышения давления" in result
+
+    def test_valves_name_and_type_mark(self):
+        """Арматура: "Установка <name> <type_mark>"."""
+        wi = _make_work_item(
+            block="Трубопроводная арматура",
+            name="Задвижка фланцевая с обрезиненным клином",
+            type_mark="VOC4241R2C-100",
+            material=None,
+            diameter=None,
+            work_type=WorkType.INSTALLATION,
+        )
+        result = TemplateGenerator(discipline="ВК").generate(wi)
+        assert result.startswith("Установка ")
+        assert "Задвижка" in result
+        assert "VOC4241R2C-100" in result
+
+    def test_fallback_uses_name(self):
+        """Fallback берёт name, а не type_mark."""
+        wi = _make_work_item(
+            block="Прочее",
+            name="Фланец стальной",
+            type_mark="ГОСТ 33259-2015",
+            material=None,
+            diameter=None,
+        )
+        result = TemplateGenerator(discipline="ВК").generate(wi)
+        assert "Фланец" in result
+        assert not result.startswith("ГОСТ")
+        assert "ГОСТ 33259-2015" in result
+
+    def test_homoglyphs_restored(self):
+        """Mixed-script артикул восстанавливается в латиницу."""
+        assert restore_latin_homoglyphs("нуdrо-ме 5 сrvе") == "hydro-me 5 crve"
+        assert restore_latin_homoglyphs("Нуdrо-МЕ") == "Hydro-ME"
+        assert restore_latin_homoglyphs("Труба ⌀100") == "Труба ⌀100"
 
 
 # ========================
