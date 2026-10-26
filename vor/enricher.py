@@ -52,17 +52,12 @@ def enrich_items(items: list[WorkItem], _discipline: str) -> list[WorkItem]:
     complex_items: list[WorkItem] = []
 
     for system, system_items in systems_data.items():
-        # Пропускаем системы, где уже есть ПНР
-        if system in systems_with_pnr:
-            continue
-        # Пропускаем системы, где уже есть участие
-        if system in systems_with_complex:
-            continue
-
-        pnr_item = _create_pnr_item(system, system_items)
-        complex_item = _create_complex_participation_item(system, system_items)
-        pnr_items.append(pnr_item)
-        complex_items.append(complex_item)
+        if system not in systems_with_pnr:
+            pnr_items.append(_create_pnr_item(system, system_items))
+        if system not in systems_with_complex:
+            complex_items.append(
+                _create_complex_participation_item(system, system_items)
+            )
 
     enriched = _interleave_after_system(items, pnr_items, complex_items)
 
@@ -188,35 +183,24 @@ def _interleave_after_system(
     pnr_items: list[WorkItem],
     complex_items: list[WorkItem],
 ) -> list[WorkItem]:
-    """Вставить ПНР и участие после WorkItem каждой системы.
+    """Вставить ПНР и участие после последней WorkItem каждой системы.
 
-    Для каждой системы вставляет две строки (ПНР, участие)
-    сразу после последней WorkItem этой системы.
+    Использует словари по system — устраняет рассинхрон порядка
+    (П9-2): pnr_items/complex_items строятся в порядке первого
+    появления системы, а вставляются в порядке последнего.
 
     Args:
         items: Оригинальный список WorkItem.
-        pnr_items: Список WorkItem ПНР (в порядке систем).
-        complex_items: Список WorkItem участия (в порядке систем).
+        pnr_items: Список WorkItem ПНР.
+        complex_items: Список WorkItem участия.
 
     Returns:
         Расширенный список WorkItem.
     """
     result: list[WorkItem] = []
-    pnr_index = 0
-    complex_index = 0
 
-    # Собираем уникальные системы в порядке первого появления
-    systems_order: list[str] = []
-    seen: set[str] = set()
-
-    for item in items:
-        if not item.system:
-            continue
-        if item.is_pnr or item.is_complex:
-            continue
-        if item.system not in seen:
-            systems_order.append(item.system)
-            seen.add(item.system)
+    pnr_by_system: dict[str, WorkItem] = {it.system: it for it in pnr_items}
+    complex_by_system: dict[str, WorkItem] = {it.system: it for it in complex_items}
 
     # Индексы последних WorkItem каждой системы
     last_index_by_system: dict[str, int] = {}
@@ -231,11 +215,9 @@ def _interleave_after_system(
 
         # Если это последняя WorkItem системы — вставляем ПНР+участие
         if i == last_index_by_system.get(item.system):
-            if pnr_index < len(pnr_items):
-                result.append(pnr_items[pnr_index])
-                pnr_index += 1
-            if complex_index < len(complex_items):
-                result.append(complex_items[complex_index])
-                complex_index += 1
+            if item.system in pnr_by_system:
+                result.append(pnr_by_system[item.system])
+            if item.system in complex_by_system:
+                result.append(complex_by_system[item.system])
 
     return result

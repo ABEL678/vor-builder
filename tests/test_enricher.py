@@ -422,3 +422,145 @@ def test_enrich_empty_system_skipped():
     # Только оригинальная WorkItem, без обогащения
     assert len(result) == 1
     assert result[0] is items[0]
+
+
+# ========================
+# П9-1: ЧАСТИЧНОЕ ОБОГАЩЕНИЕ
+# ========================
+
+
+def test_p9_1_missing_complex():
+    """П9-1: система с ПНР, но без участия → добавляется ТОЛЬКО участие."""
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="A",
+            work_name="x",
+            unit="м.п.",
+            quantity=1.0,
+            work_type=WorkType.MONTAGE,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Пусконаладочные работы",
+            system="A",
+            work_name="ПНР",
+            unit="компл.",
+            quantity=1,
+            work_type=WorkType.PNR,
+            is_pnr=True,
+        ),
+    ]
+    result = enrich_items(items, "ВК")
+    assert len(result) == 3
+    assert sum(1 for it in result if it.is_pnr) == 1
+    assert sum(1 for it in result if it.is_complex) == 1
+
+
+def test_p9_1_missing_pnr():
+    """П9-1: система с участием, но без ПНР → добавляется ТОЛЬКО ПНР."""
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="A",
+            work_name="x",
+            unit="м.п.",
+            quantity=1.0,
+            work_type=WorkType.MONTAGE,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Комплексное опробование",
+            system="A",
+            work_name="участие",
+            unit="компл.",
+            quantity=1,
+            work_type=WorkType.COMPLEX_TEST,
+            is_complex=True,
+        ),
+    ]
+    result = enrich_items(items, "ВК")
+    assert len(result) == 3
+    assert sum(1 for it in result if it.is_pnr) == 1
+    assert sum(1 for it in result if it.is_complex) == 1
+
+
+# ========================
+# П9-2: ПОРЯДОК СИСТЕМ A, B, B, A
+# ========================
+
+
+def test_p9_2_interleaved_systems():
+    """П9-2: порядок A,B,B,A не должен путать ПНР/участие местами."""
+
+    def mk(system: str, rid: int) -> WorkItem:
+        return WorkItem(
+            source_row_ids=[rid],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system=system,
+            work_name=f"позиция {rid}",
+            unit="м.п.",
+            quantity=1.0,
+            work_type=WorkType.MONTAGE,
+        )
+
+    items = [mk("A", 1), mk("B", 2), mk("B", 3), mk("A", 4)]
+    result = enrich_items(items, "ВК")
+
+    pnr_a = next(i for i, it in enumerate(result) if it.is_pnr and it.system == "A")
+    pnr_b = next(i for i, it in enumerate(result) if it.is_pnr and it.system == "B")
+
+    # Последняя позиция A (rid=4) — индекс 3, B (rid=3) — индекс 2
+    assert pnr_a > 3, f"pnr_A на {pnr_a}, ожидалось > 3"
+    assert pnr_b > 2, f"pnr_B на {pnr_b}, ожидалось > 2"
+    # Порядок вставки по last_index (A=3 > B=2) — pnr_A идёт после pnr_B
+    assert pnr_b < pnr_a, f"pnr_B={pnr_b}, pnr_A={pnr_a}: перепутаны"
+
+
+def test_p9_2_no_duplicates():
+    """П9-2: система с ПНР и участием → ничего не добавляется."""
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="A",
+            work_name="x",
+            unit="м.п.",
+            quantity=1.0,
+            work_type=WorkType.MONTAGE,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Пусконаладочные работы",
+            system="A",
+            work_name="ПНР",
+            unit="компл.",
+            quantity=1,
+            work_type=WorkType.PNR,
+            is_pnr=True,
+        ),
+        WorkItem(
+            source_row_ids=[3],
+            discipline=Discipline.ВК,
+            block="Комплексное опробование",
+            system="A",
+            work_name="участие",
+            unit="компл.",
+            quantity=1,
+            work_type=WorkType.COMPLEX_TEST,
+            is_complex=True,
+        ),
+    ]
+    result = enrich_items(items, "ВК")
+    assert len(result) == 3
+    assert sum(1 for it in result if it.is_pnr) == 1
+    assert sum(1 for it in result if it.is_complex) == 1
