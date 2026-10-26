@@ -39,6 +39,48 @@ _SUPPORT_TYPE_MAP: dict[str, str] = {
     "дюбел": "дюбеля",
 }
 
+# Ведущие слова-работы больше не снимаются: слова из name не пропускаем.
+# Склоняем наименование целиком.
+
+# Предлоги и союзы: до них склоняем, после — оставляем как есть
+_DECLINE_STOP_WORDS: frozenset[str] = frozenset(
+    {
+        "с",
+        "со",
+        "из",
+        "от",
+        "до",
+        "для",
+        "на",
+        "по",
+        "в",
+        "во",
+        "к",
+        "ко",
+        "у",
+        "без",
+        "при",
+        "о",
+        "об",
+        "за",
+        "под",
+        "над",
+        "между",
+        "и",
+        "или",
+    }
+)
+
+# Типы изоляции: паттерн в type_mark/name -> формулировка эталона
+_INSULATION_TYPES: tuple[tuple[str, str], ...] = (
+    ("каучук", "трубками из вспененного каучука"),
+    ("минват", "минераловатными цилиндрами кашированными"),
+    ("минерал", "минераловатными цилиндрами кашированными"),
+    ("цилиндр", "минераловатными цилиндрами кашированными"),
+    ("вата", "минераловатными цилиндрами кашированными"),
+    ("скорлуп", "скорлупами"),
+)
+
 
 def _decline_genitive(text: str | None) -> str:
     """Склонить текст в родительный падеж (pymorphy3).
@@ -53,22 +95,78 @@ def _decline_genitive(text: str | None) -> str:
     if not text:
         return ""
 
-    parses = _MORPH.parse(text)
-    if not parses:
-        logger.warning("Не удалось распарсить морфологию: {}", text)
+    words = text.split()
+    declined_words: list[str] = []
+    for word in words:
+        # После предлога/союза падеж не меняем: "с активированным углем"
+        if word.lower().strip(",") in _DECLINE_STOP_WORDS:
+            declined_words.append(word)
+            declined_words.extend(words[len(declined_words) :])
+            break
+
+        parses = _MORPH.parse(word)
+        if not parses:
+            declined_words.append(word)
+            continue
+
+        # Прилагательные в наименованиях стоят в именительном падеже,
+        # но pymorphy часто отдаёт первым женский родительный
+        # ("стальной" → gent), поэтому явно ищем nomn.
+        if parses[0].tag.POS in {"ADJF", "PRTF", "ADJS"}:
+            parse = next(
+                (
+                    p
+                    for p in parses
+                    if "nomn" in p.tag and p.tag.POS == parses[0].tag.POS
+                ),
+                parses[0],
+            )
+        elif "gent" in parses[0].tag:
+            # Существительное уже в родительном падеже — не трогаем
+            declined_words.append(word)
+            continue
+        else:
+            parse = parses[0]
+
+        try:
+            inflected = parse.inflect(frozenset(["gen1"]))
+        except Exception:
+            logger.warning("Не удалось склонить: {}", word)
+            declined_words.append(word)
+            continue
+
+        declined_words.append(inflected.word if inflected else word)
+
+    return " ".join(declined_words)
+
+
+def _lower_first_letter(text: str | None) -> str:
+    """Сделать первую букву строчной, кроме аббревиатур и латиницы.
+
+    Аббревиатура определяется как первое слово, все буквы которого
+    заглавные ("УФ", "ФСФ"). Имена собственные и марки, начинающиеся
+    с латиницы, не трогаем.
+
+    Args:
+        text: Склонённое наименование.
+
+    Returns:
+        Текст со строчной первой буквой, если это допустимо.
+    """
+    if not text:
+        return ""
+
+    if not text[0].isalpha() or text[0].isascii():
         return text
 
-    parse_result = parses[0]
-    try:
-        inflected = parse_result.inflect(frozenset(["gen1"]))
-    except Exception:
-        logger.warning("Не удалось склонить: {}", text)
+    first_word = text.split()[0]
+    # Аббревиатура — первый сегмент до дефиса целиком заглавный: "УФ-..."
+    first_segment = re.split(r"[-–—]", first_word)[0]
+    letters = [ch for ch in first_segment if ch.isalpha()]
+    if letters and all(ch.isupper() for ch in letters):
         return text
 
-    if inflected is None:
-        return text
-
-    return inflected.word
+    return text[0].lower() + text[1:]
 
 
 def _resolve_support_type(type_mark: str) -> str:
@@ -88,6 +186,22 @@ def _resolve_support_type(type_mark: str) -> str:
         if pattern in type_mark_lower:
             return declined
     return type_mark
+
+
+def _resolve_insulation_type(work_item: WorkItem) -> str:
+    """Определить формулировку типа изоляции по type_mark/name.
+
+    Args:
+        work_item: Позиция ВОР.
+
+    Returns:
+        Формулировка типа изоляции или исходный type_mark.
+    """
+    text = f"{work_item.type_mark or ''} {work_item.name or ''}".lower()
+    for pattern, formulation in _INSULATION_TYPES:
+        if pattern in text:
+            return formulation
+    return work_item.type_mark or ""
 
 
 def _collapse_whitespace(text: str) -> str:
@@ -138,8 +252,7 @@ class TemplateGenerator:
         """Сгенерировать наименование работы из WorkItem.
 
         Выбирает подходящий шаблон по conditions, заполняет
-        плейсхолдеры (material, material_decl, dn, item_name_decl,
-        support_type), рендерит Jinja2, применяет post-processing
+        плейсхолдеры, рендерит Jinja2, применяет post-processing
         (has_insulation, collapse whitespace).
 
         Args:
@@ -201,10 +314,14 @@ class TemplateGenerator:
         for tpl in self.templates:
             conditions = tpl.get("conditions", {})
 
-            # Проверка block (точное совпадение)
+            # Проверка block (строка или список строк)
             block_match = conditions.get("block")
-            if block_match and work_item.block != block_match:
-                continue
+            if block_match:
+                allowed = (
+                    block_match if isinstance(block_match, list) else [block_match]
+                )
+                if work_item.block not in allowed:
+                    continue
 
             # Проверка type_mark_contains (подстрока)
             type_mark_patterns = conditions.get("type_mark_contains", [])
@@ -240,21 +357,32 @@ class TemplateGenerator:
         pattern = template_def["pattern"]
         placeholder_names = self._extract_placeholder_names(pattern)
 
-        context: dict[str, Any] = {}
+        name_raw = work_item.name or ""
+        type_mark_raw = work_item.type_mark or ""
+        base = name_raw or type_mark_raw
+
+        # Если name пуст, базой служит type_mark — не дублируем марку
+        type_mark_suffix = ""
+        if name_raw and type_mark_raw and type_mark_raw not in base:
+            type_mark_suffix = type_mark_raw
+
+        # Полный контекст: часть переменных используется в {% if %},
+        # поэтому наполняем все известные ключи, а не только {{ }}.
+        context: dict[str, Any] = {
+            "name": base,
+            "name_nominative": base,
+            "name_genitive": _lower_first_letter(_decline_genitive(base)),
+            "type_mark": type_mark_suffix,
+            "material": work_item.material or "",
+            "material_decl": _decline_genitive(work_item.material),
+            "dn": str(work_item.diameter) if work_item.diameter else "",
+            "insulation_type": _resolve_insulation_type(work_item),
+            "item_name_decl": _decline_genitive(type_mark_raw),
+            "support_type": _resolve_support_type(type_mark_raw),
+        }
 
         for name in placeholder_names:
-            if name == "material":
-                context[name] = work_item.material or ""
-            elif name == "material_decl":
-                context[name] = _decline_genitive(work_item.material)
-            elif name == "dn":
-                context[name] = str(work_item.diameter) if work_item.diameter else ""
-            elif name == "item_name_decl":
-                context[name] = _decline_genitive(work_item.type_mark)
-            elif name == "support_type":
-                context[name] = _resolve_support_type(work_item.type_mark or "")
-            else:
-                context[name] = ""
+            context.setdefault(name, "")
 
         return context
 
@@ -276,17 +404,32 @@ class TemplateGenerator:
     def _fallback(self, work_item: WorkItem) -> str:
         """Fallback-генерация при отсутствии подходящего шаблона.
 
+        База — name (или type_mark, если name пуст). Марка добавляется,
+        только если она не совпадает с базой и не входит в неё.
+
         Args:
             work_item: Позиция ВОР.
 
         Returns:
-            Базовое наименование.
+            Базовое наименование работы.
         """
-        result = f"{work_item.work_type.value}: {work_item.type_mark}"
+        name_raw = work_item.name or ""
+        type_mark_raw = work_item.type_mark or ""
+        base = name_raw or type_mark_raw
+
+        if base[:1].islower():
+            base = _decline_genitive(base)
+
+        result = work_item.work_type.value
+        if base:
+            result = f"{result} {base}"
+        if type_mark_raw and type_mark_raw not in base:
+            result = f"{result} {type_mark_raw}"
+
         logger.warning(
             "Нет подходящего шаблона для block={}, type_mark={} -> fallback: {}",
             work_item.block,
-            work_item.type_mark,
+            type_mark_raw,
             result,
         )
-        return result
+        return _collapse_whitespace(result)

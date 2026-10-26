@@ -1,86 +1,77 @@
 # Jinja2-шаблоны наименований для дисциплины ВК.
-# Используется генератором наименований.
+# Эталон: tests/fixtures/ВОР-АТ-РД-ВК-С-00-СО12.xlsx
 #
 # Плейсхолдеры в pattern:
+#   name_nominative  — name как есть (или type_mark, если name пуст),
+#                      без ведущих "Установка/Монтаж/Устройство"
+#   name_genitive    — то же в родительном падеже (pymorphy3)
+#   type_mark        — оригинальный type_mark (с регистром)
 #   material         — канонический материал (из materials.yaml)
 #   material_decl    — материал в родительном падеже (pymorphy3)
 #   dn               — канонический DN (из diameters.yaml)
-#   item_name_decl   — исходное наименование в родительном падеже (pymorphy3)
-#   support_type     — тип крепежа из type_mark (хомут, кронштейн...)
+#   insulation_type  — тип изоляции из type_mark/name
+#   item_name_decl   — type_mark в родительном падеже (легаси)
+#   support_type     — тип крепежа из type_mark (легаси)
 #
+# conditions.block принимает строку или список строк.
 # required_words — слова, которые ДОЛЖНЫ присутствовать
 #   в результате pattern. Валидатор GEN-001 проверяет их наличие.
+#
+# work_type в шаблонах НЕ используется: "Монтаж"/"Установка"/
+# "Устройство" зашиты литералами по эталону заказчика.
 
 templates:
-  - id: pipe_montage
-    pattern: "Монтаж трубопровода из {{ material }} {{ material_decl }} ⌀{{ dn }}"
+  - id: equipment
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
     conditions:
-      block: "Трубопроводы"
-      type_mark_contains:
-        - "труба"
-        - "трубопровод"
+      block:
+        - "Оборудование"
     required_words:
       - "Монтаж"
 
-  - id: valve_install
-    pattern: "Установка {{ item_name_decl }}"
+  - id: valves
+    pattern: "Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}"
     conditions:
-      block: "Арматура и КИП"
-      type_mark_contains:
-        - "кран"
-        - "задвижка"
-        - "клапан"
-        - "арматура"
-        - "КИП"
-        - "прибор"
+      block:
+        - "Трубопроводная арматура"
     required_words:
       - "Установка"
 
-  - id: fitting_montage
-    pattern: "Монтаж {{ item_name_decl }}"
+  - id: water_meters
+    pattern: "Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}"
     conditions:
-      block: "Фитинги и соединители"
-      type_mark_contains:
-        - "фитинг"
-        - "отвод"
-        - "переход"
+      block:
+        - "Водомерные узлы"
+    required_words:
+      - "Установка"
+
+  - id: pipes
+    pattern: >-
+      Монтаж трубопровода{% if material %} из {{ material_decl }}{% endif %}{% if dn %} ⌀{{ dn }}{% endif %},
+      с фасонными изделиями и креплениями
+    conditions:
+      block:
+        - "Трубопроводы"
     required_words:
       - "Монтаж"
 
   - id: insulation
-    pattern: "Монтаж тепловой изоляции трубопроводов из {{ material }} ⌀{{ dn }}"
+    pattern: >-
+      Устройство тепловой изоляции трубопровода{% if dn %} ⌀{{ dn }}{% endif %}{% if insulation_type %}
+      {{ insulation_type }}{% endif %}, включая крепления и оклейку
     conditions:
-      block: "Тепловая изоляция трубопроводов"
-      type_mark_contains:
-        - "изол"
-        - "теплоизол"
-        - "минват"
-        - "скорлуп"
-        - "вата"
+      block:
+        - "Тепловая изоляция"
     required_words:
-      - "Монтаж"
+      - "Устройство"
 
-  - id: support
-    pattern: "Монтаж крепления {{ support_type }}"
+  - id: sanitary
+    pattern: >-
+      Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}
+      в комплекте (с подключением к существующим сетям),
+      включая фасонные части и крепления
     conditions:
-      block: "Крепёж и подвески"
-      type_mark_contains:
-        - "креп"
-        - "подвеск"
-        - "хомут"
-        - "кронштейн"
-    required_words:
-      - "Монтаж"
-
-  - id: equipment_install
-    pattern: "Установка {{ item_name_decl }}"
-    conditions:
-      block: "Оборудование"
-      type_mark_contains:
-        - "насос"
-        - "теплообменник"
-        - "фильтр"
-        - "счётчик"
-        - "резервуар"
+      block:
+        - "Санитарные приборы"
     required_words:
       - "Установка"

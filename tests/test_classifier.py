@@ -1,7 +1,7 @@
 """Тесты для классификатора (classifier.py).
 
 Проверяют определение блока для позиций SpecItem:
-- 6 блоков ВК (pipes, fittings, valves, insulation, supports, equipment).
+- 6 блоков ВК (insulation, water_meters, pipes, valves, sanitary, equipment).
 - Неклассифицированные позиции.
 - Пустой список.
 - Регистронезависимость.
@@ -118,27 +118,37 @@ def test_classify_pipes(sample_items):
 
 
 def test_classify_valves(sample_items):
-    """Позиция с type_mark='кран шаровой' → блок 'Арматура и КИП'."""
+    """Позиция с type_mark='кран шаровой' → 'Трубопроводная арматура'."""
     items = classify_items(sample_items, "ВК")
-    assert items[2].block == "Арматура и КИП"
+    assert items[2].block == "Трубопроводная арматура"
 
 
-def test_classify_fittings(sample_items):
-    """Позиция с type_mark='отвод 45' → блок 'Фитинги и соединители'."""
-    items = classify_items(sample_items, "ВК")
-    assert items[1].block == "Фитинги и соединители"
+def test_classify_fittings():
+    """Позиция с type_mark='отвод 45' → 'Трубопроводная арматура'."""
+    item = SpecItem(
+        row_id=1,
+        section="В1.2",
+        code="ФТ-001",
+        type_mark="отвод 45",
+        name="Отвод стальной",
+        unit="шт.",
+        quantity=20.0,
+        source_sheet="Лист 1",
+    )
+    items = classify_items([item], "ВК")
+    assert items[0].block == "Трубопроводная арматура"
 
 
 def test_classify_insulation(sample_items):
-    """Позиция с type_mark='изоляция минвата' → 'Тепловая изоляция трубопроводов'."""
+    """Позиция с type_mark='изоляция минвата' → 'Тепловая изоляция'."""
     items = classify_items(sample_items, "ВК")
-    assert items[3].block == "Тепловая изоляция трубопроводов"
+    assert items[3].block == "Тепловая изоляция"
 
 
 def test_classify_supports(sample_items):
-    """Позиция с type_mark='хомут опорный' → блок 'Крепёж и подвески'."""
+    """Блок «Крепёж и подвески» удалён → хомут не классифицируется."""
     items = classify_items(sample_items, "ВК")
-    assert items[4].block == "Крепёж и подвески"
+    assert items[4].block is None
 
 
 def test_classify_equipment(sample_items):
@@ -215,7 +225,7 @@ def test_classify_case_insensitive():
 def test_classify_first_match_wins():
     """Первый совпавший по порядку YAML побеждает."""
     # type_mark='труба' должен совпасть с pipes (первый блок),
-    # а не с fittings (если бы там был паттерн 'труба')
+    # а не с equipment (если бы там был паттерн 'труба')
     item = SpecItem(
         row_id=1,
         section="В1.2",
@@ -274,8 +284,8 @@ def test_classify_new_vk_patterns():
     result = classify_items(items, "ВК")
 
     assert result[0].block == "Оборудование"
-    assert result[1].block == "Фитинги и соединители"
-    assert result[2].block == "Арматура и КИП"
+    assert result[1].block == "Оборудование"
+    assert result[2].block == "Трубопроводная арматура"
 
 
 # ========================

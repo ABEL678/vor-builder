@@ -48,20 +48,27 @@ class TestLoad:
     def test_load_blocks_vk(self):
         blocks = loader.load_blocks("ВК")
         assert len(blocks) == 6
+        assert "fittings" not in blocks
+        assert "supports" not in blocks
         assert "valves" in blocks
-        assert blocks["valves"]["canonical"] == "Арматура и КИП"
+        assert blocks["valves"]["canonical"] == "Трубопроводная арматура"
+        assert blocks["water_meters"]["canonical"] == "Водомерные узлы"
+        assert blocks["sanitary"]["canonical"] == "Санитарные приборы"
 
     def test_load_templates_vk(self):
         templates = loader.load_templates("ВК")
         assert len(templates) == 6
-        assert templates[0]["id"] == "pipe_montage"
+        assert templates[0]["id"] == "equipment"
         assert "Монтаж" in templates[0]["pattern"]
 
     def test_load_validators_vk(self):
         validators = loader.load_validators("ВК")
-        assert len(validators) == 9
+        assert len(validators) == 7
         assert validators[0]["id"] == "GEN-001"
         assert validators[0]["severity"] == "critical"
+        ids = {rule["id"] for rule in validators}
+        assert "INS-001" not in ids
+        assert "VAL-002" not in ids
 
 
 # ========================================

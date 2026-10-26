@@ -106,8 +106,8 @@ def test_group_pipes(sample_pipe_items):
 def test_group_valves(sample_valve_items):
     """Краны с одинаковым type_mark → 1 WorkItem."""
     items = sample_valve_items
-    items[0].block = "Арматура и КИП"
-    items[1].block = "Арматура и КИП"
+    items[0].block = "Трубопроводная арматура"
+    items[1].block = "Трубопроводная арматура"
     result = group_items(items, "ВК")
     assert len(result) == 1
 
@@ -275,8 +275,8 @@ def test_group_quantity_with_7_percent(sample_pipe_items):
 def test_group_quantity_no_7_percent(sample_valve_items):
     """Арматура: quantity без 7%."""
     items = sample_valve_items
-    items[0].block = "Арматура и КИП"
-    items[1].block = "Арматура и КИП"
+    items[0].block = "Трубопроводная арматура"
+    items[1].block = "Трубопроводная арматура"
     result = group_items(items, "ВК")
     # 5 + 3 = 8 (без коэффициента)
     assert result[0].quantity == 8.0
@@ -313,7 +313,7 @@ def test_group_absorb_insulation():
         quantity=5.0,
         source_sheet="Лист 1",
     )
-    insulation_item.block = "Тепловая изоляция трубопроводов"
+    insulation_item.block = "Тепловая изоляция"
 
     result = group_items([pipe_item, insulation_item], "ВК")
     # Только 1 WorkItem (трубы с поглощённой изоляцией)
@@ -349,7 +349,7 @@ def test_group_insulation_duct_cover():
         quantity=3.0,
         source_sheet="Лист 1",
     )
-    duct_cover_item.block = "Тепловая изоляция трубопроводов"
+    duct_cover_item.block = "Тепловая изоляция"
 
     result = group_items([pipe_item, duct_cover_item], "ВК")
     # 2 WorkItem (трубы + окожушка)
@@ -390,7 +390,7 @@ def test_group_preserves_order():
             source_sheet="Лист 1",
         ),
     ]
-    items[0].block = "Арматура и КИП"
+    items[0].block = "Трубопроводная арматура"
     items[1].block = "Трубопроводы"
     result = group_items(items, "ВК")
     # Первая WorkItem должна иметь min row_id = 1 (трубы)
@@ -402,3 +402,77 @@ def test_group_empty_items():
     """Пустой список → пустой список."""
     result = group_items([], "ВК")
     assert result == []
+
+
+def test_group_unclassified_fallback():
+    """Позиция с block=None → WorkItem с block='Прочее', не падает."""
+    from vor.models import Discipline, SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1.2",
+            code="",
+            type_mark="Смеситель",
+            name="Смеситель для раковины",
+            unit="шт.",
+            quantity=2.0,
+            source_sheet="test",
+            block=None,
+        ),
+    ]
+    result = group_items(items, Discipline.ВК)
+    assert len(result) == 1
+    assert result[0].block == "Прочее"
+
+
+def test_work_item_keeps_name_and_type_mark_case():
+    """WorkItem.name заполняется из SpecItem, регистр type_mark сохранён."""
+    flange = SpecItem(
+        row_id=1,
+        section="В1",
+        code="",
+        type_mark="ГОСТ 33259-2015",
+        name="Фланец стальной плоский приварной DN125 PN10",
+        unit="шт.",
+        quantity=2.0,
+        source_sheet="test",
+    )
+    flange.block = "Оборудование"
+
+    pump = SpecItem(
+        row_id=2,
+        section="В1",
+        code="",
+        type_mark="Hydro-ME 5 CRVE 20-7",
+        name="Установка повышения давления",
+        unit="шт.",
+        quantity=1.0,
+        source_sheet="test",
+    )
+    pump.block = "Оборудование"
+
+    result = group_items([flange, pump], "ВК")
+
+    assert len(result) == 2
+    assert result[0].name == "Фланец стальной плоский приварной DN125 PN10"
+    assert result[0].type_mark == "ГОСТ 33259-2015"
+    assert result[1].name == "Установка повышения давления"
+    assert result[1].type_mark == "Hydro-ME 5 CRVE 20-7"
+
+
+def test_block_to_work_type_matches_reference():
+    """Блоки эталона сопоставлены правильным типам работ."""
+    from vor.grouper import _BLOCK_TO_WORK_TYPE
+    from vor.models import WorkType
+
+    assert _BLOCK_TO_WORK_TYPE["Оборудование"] == WorkType.MONTAGE
+    assert _BLOCK_TO_WORK_TYPE["Трубопроводная арматура"] == WorkType.INSTALLATION
+    assert _BLOCK_TO_WORK_TYPE["Водомерные узлы"] == WorkType.INSTALLATION
+    assert _BLOCK_TO_WORK_TYPE["Трубопроводы"] == WorkType.MONTAGE
+    assert _BLOCK_TO_WORK_TYPE["Тепловая изоляция"] == WorkType.MONTAGE
+    assert _BLOCK_TO_WORK_TYPE["Санитарные приборы"] == WorkType.INSTALLATION
+
+    assert "Арматура и КИП" not in _BLOCK_TO_WORK_TYPE
+    assert "Тепловая изоляция трубопроводов" not in _BLOCK_TO_WORK_TYPE
+    assert "Крепёж и подвески" not in _BLOCK_TO_WORK_TYPE
