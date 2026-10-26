@@ -5,8 +5,11 @@
 list[SpecItem].
 
 Правила извлечения:
-- Колонка C (тип/марка) — извлекается ОБЯЗАТЕЛЬНО.
-- Колонка D (код обозначения) — НЕ извлекается.
+- Колонка C либо позиционная колонка — тип/марка.
+- Колонка D (код обозначения) — извлекается, если распознана.
+  Поддерживается позиционная схема ГОСТ 21.110 (A — №/раздел,
+  B — наименование, C — тип/марка, D — код, E — изготовитель,
+  F — единица, G — количество).
 - row_id (номер строки в Excel) — сохраняется для прослеживаемости.
 """
 
@@ -22,6 +25,7 @@ from loguru import logger
 
 from vor.exceptions import SpecParseError
 from vor.models import SpecItem
+from vor.references.loader import find_unit
 
 # Паттерны для определения секций (разделов)
 _SECTION_PATTERNS = [
@@ -38,6 +42,12 @@ _SECTION_PATTERNS = [
     r"^ВК\d*",
 ]
 _SECTION_RE = re.compile("|".join(_SECTION_PATTERNS), re.IGNORECASE)
+
+# Форматные символы (LRM/RLM/изоляты), которые Excel вставляет в текст.
+_FORMAT_CHARS = "\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\ufeff"
+
+# Универсальный признак системы: «В1», «К1», «ОВ2», «В3.3.1».
+_SYSTEM_RE = re.compile(r"^[А-ЯЁA-Z]{1,4}\d", re.IGNORECASE)
 
 # Ключевые слова для поиска заголовков колонок
 _KEYWORDS: dict[str, list[str]] = {
@@ -114,13 +124,13 @@ def parse_spec_sheet(
     col_map = _detect_columns(df)
 
     # 3. Определяем секции
-    section_map = _detect_sections(df)
+    section_map = _detect_sections(df, col_map)
 
     # 4. Извлекаем данные
     df_items = _extract_items(df, col_map, section_map)
 
     # 5. Валидируем
-    _validate_items(df_items)
+    df_items = _validate_items(df_items)
 
     # 6. Конвертируем в SpecItem
     items = _to_spec_items(df_items, file_path.name)
@@ -244,7 +254,7 @@ def _detect_columns(df: pd.DataFrame) -> dict[str, int]:
     Returns:
         dict с ключами: 'type_mark', 'name', 'unit', 'quantity', 'note'
         и значениями — индексы колонок (0-based).
-        Ключ 'code' НЕ включается (колонка D не извлекается).
+        Для позиционной схемы ГОСТ 21.110 добавляется 'code'.
 
     Raises:
         SpecParseError: Если заголовки не распознаны.
@@ -328,6 +338,14 @@ def _detect_columns(df: pd.DataFrame) -> dict[str, int]:
     if note_col is not None:
         col_map["note"] = note_col
 
+    # Позиционная схема ГОСТ 21.110 — fallback, если по заголовкам
+    # не удалось собрать обязательный набор колонок.
+    if not all(k in col_map for k in ("name", "unit", "quantity")):
+        positional = _detect_columns_positional(df)
+        if positional is not None:
+            col_map = positional
+            logger.info("Позиционная схема ГОСТ 21.110: {}", col_map)
+
     # type_mark обязателен
     if "type_mark" not in col_map:
         raise SpecParseError("Не распознана структура таблицы СО")
@@ -335,6 +353,123 @@ def _detect_columns(df: pd.DataFrame) -> dict[str, int]:
     logger.debug("Определены колонки: {}", col_map)
 
     return col_map
+
+
+def _is_numeric_value(value: Any) -> bool:
+    """Проверить, приводится ли значение к числу.
+
+    Args:
+        value: Проверяемое значение.
+
+    Returns:
+        True, если значение — число (в т.ч. строка с числом).
+    """
+    if value is None:
+        return False
+    text = str(value).strip().replace(",", ".")
+    if not text:
+        return False
+    try:
+        float(text)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _detect_columns_positional(df: pd.DataFrame) -> dict[str, int] | None:
+    """Определить колонки по позиционной схеме ГОСТ 21.110.
+
+    Схема: A — №/раздел, B — наименование, C — тип/марка,
+    D — код, E — изготовитель, F — единица, G — количество.
+
+    Проверяются только строки-позиции: строка A пуста или содержит
+    число (строки-разделы имеют текст в A и исключаются).
+
+    Args:
+        df: DataFrame, прочитанный из Excel.
+
+    Returns:
+        Маппинг колонок или None, если схема не подтверждена.
+    """
+    if df.shape[1] < 7:
+        return None
+
+    candidate_rows: list[int] = []
+    for row_idx in range(1, len(df)):
+        col_a = str(df.iloc[row_idx, 0]).strip()
+        if col_a and not _is_numeric_value(col_a):
+            continue
+        values = [
+            str(df.iloc[row_idx, col]).strip()
+            for col in range(1, min(df.shape[1], 9))
+        ]
+        if not any(values):
+            continue
+        candidate_rows.append(row_idx)
+
+    if not candidate_rows:
+        return None
+
+    min_main = min(5, len(candidate_rows))
+    min_type = min(3, len(candidate_rows))
+
+    names = [str(df.iloc[i, 1]).strip() for i in candidate_rows]
+    names = [v for v in names if len(v) > 3]
+    if len(names) < min_main:
+        return None
+
+    types = [str(df.iloc[i, 2]).strip() for i in candidate_rows]
+    types = [v for v in types if v]
+    if len(types) < min_type:
+        return None
+
+    units = [str(df.iloc[i, 5]).strip() for i in candidate_rows]
+    units = [v for v in units if v]
+    if len(units) < min_main:
+        return None
+    if not all(find_unit(v) is not None for v in units):
+        return None
+
+    quantities = [str(df.iloc[i, 6]).strip() for i in candidate_rows]
+    quantities = [v for v in quantities if v]
+    if len(quantities) < min_main:
+        return None
+    for value in quantities:
+        number = pd.to_numeric(value, errors="coerce")
+        if pd.isna(number) or float(number) < 0:
+            return None
+
+    return {
+        "name": 1,
+        "type_mark": 2,
+        "code": 3,
+        "unit": 5,
+        "quantity": 6,
+    }
+
+
+def _clean_text(text: str) -> str:
+    """Убрать форматные символы Excel и обрезать пробелы.
+
+    Args:
+        text: Исходный текст.
+
+    Returns:
+        Очищенный текст.
+    """
+    return text.translate({ord(ch): None for ch in _FORMAT_CHARS}).strip()
+
+
+def _looks_like_system_section(text: str) -> bool:
+    """Проверить, похож ли текст на название системы (В1, К1, ОВ2).
+
+    Args:
+        text: Название раздела.
+
+    Returns:
+        True, если текст начинается с обозначения системы.
+    """
+    return bool(_SYSTEM_RE.match(_clean_text(text)))
 
 
 def _find_col_by_keywords(
@@ -359,17 +494,21 @@ def _find_col_by_keywords(
     return None
 
 
-def _detect_sections(df: pd.DataFrame) -> dict[int, str]:
+def _detect_sections(
+    df: pd.DataFrame,
+    col_map: dict[str, int] | None = None,
+) -> dict[int, str]:
     """Определить строки-разделы и вернуть маппинг индекс→название.
 
     Строка считается разделом, если:
-    - Содержит текст, начинающийся с паттерна раздела
-      (В1, ОВ2, ЭМ и т.д.).
+    - Содержит текст, начинающийся с обозначения системы
+      (В1, ОВ2, К1 и т.д.).
     - ИЛИ не содержит число в колонке количества
-      (пустая или 0) И содержит текст в колонке наименования.
+      (пустая или 0) И содержит текст в строке.
 
     Args:
         df: DataFrame, прочитанный из Excel.
+        col_map: Маппинг колонок (если уже определён).
 
     Returns:
         dict[int, str]: ключ — индекс строки (0-based),
@@ -379,35 +518,40 @@ def _detect_sections(df: pd.DataFrame) -> dict[int, str]:
     section_map: dict[int, str] = {}
 
     quantity_col: int | None = None
+    if col_map is not None and "quantity" in col_map:
+        quantity_col = col_map["quantity"]
 
-    # Ищем колонку количества в col_map (если доступна извне)
-    # Для _detect_sections используем эвристику: ищем колонку
-    # с числами
-    for col in df.columns:
-        if col in ("name", "Наименование", "наименование"):
-            continue
-        series = pd.to_numeric(df[col], errors="coerce")
-        if series.notna().sum() > 0:
-            quantity_col = col
-            break
+    if quantity_col is None:
+        # Колонка A содержит номера граф «1»..«9» и не является
+        # количеством — ищем числовой столбец начиная с индекса 1.
+        for col in df.columns:
+            if col == 0:
+                continue
+            series = pd.to_numeric(df[col], errors="coerce")
+            if series.notna().sum() > 0:
+                quantity_col = col
+                break
 
     for row_idx in range(1, len(df)):
         row = df.iloc[row_idx]
-        row_text = ""
 
-        # Собираем текст из всех колонок
+        # Собираем текст из всех колонок. Повторяющиеся значения
+        # (объединённые ячейки) учитываем один раз.
+        parts: list[str] = []
         for col in df.columns:
             val = str(row[col]).strip()
-            if val and val not in (row_text,):
-                row_text += " " + val
-        row_text = row_text.strip()
+            if val and val not in parts:
+                parts.append(val)
+        row_text = " ".join(parts).strip()
 
-        # Проверяем по паттерну раздела (ищем в любом месте строки)
-        if _SECTION_RE.search(row_text):
-            # Извлекаем название секции
-            section_name = row_text
-            section_map[row_idx] = section_name
-            logger.debug("Найден раздел на строке {}: {}", row_idx, section_name)
+        cleaned_text = _clean_text(row_text)
+
+        # Проверяем по паттерну раздела (ищем в начале строки)
+        if _SECTION_RE.search(cleaned_text) or _looks_like_system_section(
+            cleaned_text
+        ):
+            section_map[row_idx] = row_text
+            logger.debug("Найден раздел на строке {}: {}", row_idx, row_text)
             continue
 
         # Проверяем по пустому количеству + наличию текста
@@ -445,13 +589,14 @@ def _extract_items(
 
     Returns:
         DataFrame с колонками:
-        'row_id', 'section', 'type_mark', 'name', 'unit',
+        'row_id', 'section', 'code', 'type_mark', 'name', 'unit',
         'quantity', 'note'.
     """
     # Извлекаем данные по найденным индексам
     data: dict[str, list[Any]] = {
         "row_id": [],
         "section": [],
+        "code": [],
         "type_mark": [],
         "name": [],
         "unit": [],
@@ -466,13 +611,23 @@ def _extract_items(
     for row_idx in range(1, len(df)):
         row = df.iloc[row_idx]
 
-        # Обновляем текущую секцию
+        # Обновляем текущую секцию и пропускаем строку-раздел.
+        # Категорийные заголовки (например, «Оборудование») не должны
+        # перекрывать название системы.
         if row_idx in section_map:
-            current_section = section_map[row_idx]
+            candidate_section = section_map[row_idx]
+            if not current_section or _looks_like_system_section(
+                candidate_section
+            ):
+                current_section = candidate_section
+            continue
 
         # Извлекаем значения
         type_mark = str(row.iloc[col_map["type_mark"]]).strip()
         name = str(row.iloc[col_map.get("name", col_map["type_mark"] + 1)]).strip()
+        code = ""
+        if "code" in col_map:
+            code = str(row.iloc[col_map["code"]]).strip()
         unit = ""
         if "unit" in col_map:
             unit = str(row.iloc[col_map["unit"]]).strip()
@@ -491,6 +646,7 @@ def _extract_items(
         # row_id = номер строки в Excel (соответствует row_idx)
         data["row_id"].append(row_idx)
         data["section"].append(section)
+        data["code"].append(code)
         data["type_mark"].append(type_mark)
         data["name"].append(name)
         data["unit"].append(unit)
@@ -537,34 +693,40 @@ def _filter_items(df: pd.DataFrame) -> pd.DataFrame:
     has_name = df["name"].astype(str).str.strip().astype(bool)
     df = df[has_type | has_name]
 
-    # 4. Строки с quantity=0 и пустым name
-    valid_qty = pd.Series(True, index=df.index)
+    # 4. Валидность позиции:
+    #    есть количество и (наименование или тип)
+    #    ИЛИ есть наименование и единица (позиции без количества).
     if "quantity" in df.columns:
-        try:
-            qty_nums = pd.to_numeric(df["quantity"], errors="coerce").fillna(0)
-            valid_qty = (qty_nums > 0) | df["name"].astype(str).str.strip().astype(bool)
-        except (ValueError, TypeError):
-            pass
-    df = df[valid_qty]
+        qty_nums = pd.to_numeric(df["quantity"], errors="coerce").fillna(0)
+        has_qty = qty_nums > 0
+        has_unit = df["unit"].astype(str).str.strip().astype(bool)
+        valid = (has_qty & (has_name | has_type)) | (has_name & has_unit)
+        df = df[valid]
 
     return df.reset_index(drop=True)
 
 
-def _validate_items(df: pd.DataFrame) -> None:
+def _validate_items(df: pd.DataFrame) -> pd.DataFrame:
     """Базовая валидация перед конвертацией в SpecItem.
+
+    Строки с пустым type_mark пропускаются (с предупреждением),
+    некорректное количество — ошибка.
 
     Args:
         df: DataFrame с извлечёнными данными.
 
+    Returns:
+        Отфильтрованный DataFrame.
+
     Raises:
-        SpecParseError: Если type_mark пустой или quantity не число.
+        SpecParseError: Если quantity не число.
     """
     # Проверяем type_mark
     empty_type = df["type_mark"].astype(str).str.strip().eq("")
     if empty_type.any():
-        # Находим первую проблемную строку
-        bad_row = df.loc[empty_type, "row_id"].iloc[0]
-        raise SpecParseError(f"Колонка «Тип/Марка» пуста для строки {bad_row}")
+        bad_rows = df.loc[empty_type, "row_id"].tolist()
+        logger.warning("Пропущены строки с пустым type_mark: {}", bad_rows)
+        df = df[~empty_type].copy()
 
     # Проверяем quantity
     if "quantity" in df.columns:
@@ -576,6 +738,8 @@ def _validate_items(df: pd.DataFrame) -> None:
             raise SpecParseError(
                 f"Некорректное количество в строке {bad_row}: {bad_value}"
             )
+
+    return df
 
 
 def _to_spec_items(
@@ -592,29 +756,46 @@ def _to_spec_items(
         Список SpecItem.
     """
     items: list[SpecItem] = []
+    skipped = 0
 
     for _, row in df.iterrows():
         # row_id = df_index + 1 (Excel 1-based, pandas 0-based)
         row_id = int(row["row_id"])
 
+        unit = str(row["unit"]).strip()
+
         # Конвертируем quantity
         quantity_raw = row["quantity"]
-        try:
-            quantity = float(pd.to_numeric(quantity_raw, errors="coerce") or 0.0)
-        except (ValueError, TypeError):
-            quantity = 0.0
+        qty_num = pd.to_numeric(quantity_raw, errors="coerce")
+        quantity = 0.0 if pd.isna(qty_num) else float(qty_num)
+
+        if not unit or quantity == 0:
+            logger.warning(
+                "Пропущена строка {}: unit='{}', quantity={}",
+                row_id,
+                unit,
+                quantity,
+            )
+            skipped += 1
+            continue
+
+        code = str(row["code"]).strip() if "code" in df.columns else ""
 
         item = SpecItem(
             row_id=row_id,
             section=str(row["section"]).strip(),
-            code="",  # Колонка D не извлекается
+            code=code,
             type_mark=str(row["type_mark"]).strip(),
             name=str(row["name"]).strip(),
-            unit=str(row["unit"]).strip(),
+            unit=unit,
             quantity=quantity,
             note=str(row["note"]).strip() if str(row["note"]).strip() else None,
             source_sheet=source_sheet,
         )
         items.append(item)
+
+    logger.info(
+        "Сконвертировано {} позиций (пропущено: {})", len(items), skipped
+    )
 
     return items

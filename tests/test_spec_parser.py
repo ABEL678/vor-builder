@@ -1,6 +1,6 @@
 """Тесты для vor/spec_parser.py.
 
-15 тестов + 1 дополнительный (empty type_mark).
+15 тестов + тесты позиционной схемы ГОСТ 21.110.
 """
 
 from __future__ import annotations
@@ -291,7 +291,7 @@ class TestParseSpec:
             parse_spec(path)
 
     def test_parse_empty_type_mark(self, tmp_path: Path) -> None:
-        """Колонка type_mark есть, но значения пустые → SpecParseError."""
+        """Пустой type_mark → строка пропускается, парсинг не падает."""
         wb = openpyxl.Workbook()
         ws = wb.active
         ws["A1"] = "№"
@@ -313,8 +313,9 @@ class TestParseSpec:
         path = tmp_path / "empty_type.xlsx"
         wb.save(path)
 
-        with pytest.raises(SpecParseError, match="Колонка.*пуста"):
-            parse_spec(path)
+        items = parse_spec(path)
+
+        assert items == []
 
     def test_parse_nonexistent_file(self, tmp_path: Path) -> None:
         """Файл не найден → FileNotFoundError."""
@@ -432,3 +433,151 @@ class TestCodeNotExtracted:
 
         for item in items:
             assert item.code == ""
+
+
+# ====================================================================
+# ПОЗИЦИОННАЯ СХЕМА ГОСТ 21.110
+# ====================================================================
+
+
+def _write_gost_sheet(
+    path: Path,
+    rows: list[list[object]],
+) -> Path:
+    """Записать лист с шапкой «1»..«9» и переданными строками."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Лист1"
+    for col, value in enumerate(range(1, 10), start=1):
+        ws.cell(row=1, column=col, value=value)
+    for row_idx, row in enumerate(rows, start=2):
+        for col_idx, value in enumerate(row, start=1):
+            if value != "":
+                ws.cell(row=row_idx, column=col_idx, value=value)
+    wb.save(path)
+    return path
+
+
+@pytest.fixture
+def positional_gost_spec(tmp_path: Path) -> Path:
+    """Позиционная схема ГОСТ 21.110 с разделами в A."""
+    rows = [
+        ["В1 - Водопровод", "", "", "", "", "", "", "", ""],
+        ["Оборудование", "", "", "", "", "", "", "", ""],
+        [
+            "",
+            "Установка повышения давления",
+            "Hydro-ME 5 CRVE 20-7",
+            "",
+            "Vandjord",
+            "шт.",
+            1,
+            1080,
+            "",
+        ],
+        [
+            "",
+            "Фланец стальной плоский DN125",
+            "ГОСТ 33259-2015",
+            "",
+            "",
+            "шт.",
+            2,
+            5.4,
+            "",
+        ],
+    ]
+    return _write_gost_sheet(tmp_path / "gost_positional.xlsx", rows)
+
+
+@pytest.fixture
+def positional_invalid_unit(tmp_path: Path) -> Path:
+    """Позиционная схема: одна позиция с пустой единицей."""
+    rows = [
+        ["В1 - Водопровод", "", "", "", "", "", "", "", ""],
+        ["", "Труба стальная", "Сталь", "", "", "м", 5, "", ""],
+        ["", "Фланец стальной", "ГОСТ 33259-2015", "", "", "", 2, "", ""],
+        ["", "Позиция резервная 1", "Марка 1", "", "", "шт.", 0, "", ""],
+        ["", "Позиция резервная 2", "Марка 2", "", "", "шт.", 0, "", ""],
+        ["", "Позиция резервная 3", "Марка 3", "", "", "шт.", 0, "", ""],
+        ["", "Позиция резервная 4", "Марка 4", "", "", "шт.", 0, "", ""],
+    ]
+    return _write_gost_sheet(tmp_path / "gost_invalid_unit.xlsx", rows)
+
+
+@pytest.fixture
+def positional_empty_type(tmp_path: Path) -> Path:
+    """Позиционная схема: одна позиция с пустым типом/маркой."""
+    rows = [
+        ["В1 - Водопровод", "", "", "", "", "", "", "", ""],
+        ["", "Труба стальная", "Сталь", "", "", "шт.", 1, "", ""],
+        ["", "Кран шаровый", "", "", "", "шт.", 3, "", ""],
+        ["", "Позиция резервная 1", "Марка 1", "", "", "шт.", 0, "", ""],
+        ["", "Позиция резервная 2", "Марка 2", "", "", "шт.", 0, "", ""],
+        ["", "Позиция резервная 3", "Марка 3", "", "", "шт.", 0, "", ""],
+        ["", "Позиция резервная 4", "Марка 4", "", "", "шт.", 0, "", ""],
+    ]
+    return _write_gost_sheet(tmp_path / "gost_empty_type.xlsx", rows)
+
+
+@pytest.fixture
+def positional_no_sections(tmp_path: Path) -> Path:
+    """Позиционная схема: разделы в A, позиции в B."""
+    rows = [
+        ["В1 - Водопровод", "", "", "", "", "", "", "", ""],
+        ["", "Труба стальная", "Сталь", "", "", "м", 3, "", ""],
+        ["В2 - Пожаротушение", "", "", "", "", "", "", "", ""],
+        ["", "Кран шаровый", "Латунь", "", "", "шт.", 1, "", ""],
+    ]
+    return _write_gost_sheet(tmp_path / "gost_sections.xlsx", rows)
+
+
+class TestPositionalScheme:
+    """Тесты позиционной схемы ГОСТ 21.110."""
+
+    def test_parse_positional_gost_scheme(
+        self, positional_gost_spec: Path
+    ) -> None:
+        """Позиционная схема распознаётся, поля извлекаются верно."""
+        items = parse_spec(positional_gost_spec)
+
+        assert len(items) == 2
+        assert items[0].name == "Установка повышения давления"
+        assert items[0].type_mark == "Hydro-ME 5 CRVE 20-7"
+        assert items[0].unit == "шт."
+        assert items[0].quantity == 1.0
+        assert items[0].section == "В1 - Водопровод"
+        assert items[1].name == "Фланец стальной плоский DN125"
+        assert items[1].quantity == 2.0
+
+    def test_parse_positional_skips_invalid(
+        self, positional_invalid_unit: Path
+    ) -> None:
+        """Позиция с пустой единицей пропускается."""
+        items = parse_spec(positional_invalid_unit)
+
+        assert len(items) == 1
+        assert items[0].quantity == 5.0
+        assert items[0].unit == "м"
+
+    def test_parse_positional_empty_type_mark(
+        self, positional_empty_type: Path
+    ) -> None:
+        """Позиция с пустым type_mark пропускается, не падает."""
+        items = parse_spec(positional_empty_type)
+
+        assert len(items) == 1
+        assert items[0].type_mark == "Сталь"
+
+    def test_parse_positional_no_sections(
+        self, positional_no_sections: Path
+    ) -> None:
+        """Строки-разделы из A не попадают в позиции."""
+        items = parse_spec(positional_no_sections)
+
+        assert len(items) == 2
+        names = [item.name for item in items]
+        assert names == ["Труба стальная", "Кран шаровый"]
+        assert items[0].section == "В1 - Водопровод"
+        assert items[1].section == "В2 - Пожаротушение"
+
