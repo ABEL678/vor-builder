@@ -135,6 +135,11 @@
 - `vor/enricher.py` — обогатитель.
 - `vor/excel_builder.py` — сборщик Excel.
 
+**Порядок validator → enricher.** Validator выполняется ДО
+enricher: ПНР и «Участие в комплексном» строки ещё не созданы
+на момент валидации. Это правильно — они генерируются
+детерминировано и всегда корректны, валидировать их не нужно.
+
 ### 2.4. Инфраструктура
 
 **Где:** `vor/db.py`, `vor/sharepoint/`, `vor/utils/`,
@@ -240,18 +245,20 @@
 
 ### 4.3. Как выбирается генератор
 
-В `pipeline.py` генератор выбирается по конфигу:
+В `pipeline.py` генератор выбирается параметром `generator_type`
+(по умолчанию `"template"`):
 
-    # vor/config.py
-    GENERATOR_TYPE = "template"  # или "hybrid", "fine_tuned"
-
-    # vor/pipeline.py
-    def get_generator():
-        if GENERATOR_TYPE == "template":
-            return TemplateGenerator(...)
-        elif GENERATOR_TYPE == "hybrid":
-            return HybridGenerator(...)
+    def generate_vor(..., generator_type: str = "template"):
         ...
+        generator = _get_generator(discipline, generator_type)
+
+Фабрика `_get_generator(discipline, generator_type)`:
+- `"template"` → `TemplateGenerator(discipline)`;
+- `"hybrid"` → `HybridGenerator` (этап 6);
+- `"fine_tuned"` → `FineTunedGenerator` (этап 7).
+
+Конфига `GENERATOR_TYPE` в `config.py` нет — тип передаётся
+параметром.
 
 **Ключевое:** `pipeline` не знает, какой генератор используется.
 Работает через интерфейс.
@@ -351,7 +358,7 @@
 - `vor_documents` — сгенерированные ВОР.
 - `vor_traceability` — прослеживаемость «ВОР ↔ СО».
 - `vor_feedback` — реестр замечаний.
-- `references` — справочники (кэш YAML).
+- `references_` — справочники (кэш YAML).
 - `llm_cache` — кэш LLM-ответов (этап 2).
 
 **Подробнее:** см. `DATABASE.md`.

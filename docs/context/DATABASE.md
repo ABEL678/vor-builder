@@ -42,7 +42,7 @@
 2. `vor_documents` — сгенерированные ВОР.
 3. `vor_traceability` — прослеживаемость «ВОР ↔ СО».
 4. `vor_feedback` — реестр замечаний.
-5. `references` — кэш YAML-справочников.
+5. `references_` — кэш YAML-справочников.
 6. `llm_cache` — кэш LLM-ответов (этап 2).
 
 ---
@@ -188,7 +188,7 @@
 
 ---
 
-## 7. Таблица `references`
+## 7. Таблица `references_`
 
 **Назначение:** кэш YAML-справочников.
 
@@ -262,7 +262,7 @@
 
     vor_documents (1) ─────< (N) vor_feedback
 
-    references — независимая (кэш YAML)
+    references_ — независимая (кэш YAML)
 
     llm_cache — независимая (кэш LLM)
 
@@ -284,7 +284,7 @@
     CREATE INDEX idx_trace_spec ON vor_traceability(spec_row_id);
     CREATE INDEX idx_feedback_vor ON vor_feedback(vor_id);
     CREATE INDEX idx_feedback_status ON vor_feedback(status);
-    CREATE INDEX idx_refs_type ON references(ref_type, discipline);
+    CREATE INDEX idx_refs_type ON references_(ref_type, discipline);
     CREATE INDEX idx_llm_hash ON llm_cache(input_hash);
 
 ---
@@ -345,8 +345,8 @@
         FOREIGN KEY (vor_id) REFERENCES vor_documents(id)
     );
 
-    -- references
-    CREATE TABLE IF NOT EXISTS references (
+    -- references_
+    CREATE TABLE IF NOT EXISTS references_ (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         ref_type TEXT NOT NULL,
         discipline TEXT,
