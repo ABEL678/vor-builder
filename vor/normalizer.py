@@ -2,6 +2,7 @@
 
 Берёт list[SpecItem] от парсера и приводит данные к единому виду:
 - clean_text() для всех текстовых полей
+- restore_latin_homoglyphs() для type_mark (артикулы)
 - find_unit() для канонических единиц измерения
 - find_material() для извлечения материала
 - find_diameter() для извлечения диаметра (DN)
@@ -9,6 +10,7 @@
 Возвращает list[SpecItem] (новые объекты, исходные не изменяются).
 """
 
+import re
 from collections.abc import Sequence
 
 from loguru import logger
@@ -16,6 +18,41 @@ from loguru import logger
 from vor.models import SpecItem
 from vor.references.loader import find_diameter, find_material, find_unit
 from vor.utils.text import clean_text
+
+# Кириллические двойники латиницы для восстановления артикулов.
+# clean_text() безусловно меняет латиницу на кириллицу, поэтому
+# в type_mark нужно уметь вернуть латинское написание.
+_CYR_TO_LAT: dict[str, str] = {
+    "А": "A",
+    "В": "B",
+    "Е": "E",
+    "К": "K",
+    "М": "M",
+    "Н": "H",
+    "О": "O",
+    "Р": "P",
+    "С": "C",
+    "Т": "T",
+    "У": "Y",
+    "Х": "X",
+    "а": "a",
+    "е": "e",
+    "к": "k",
+    "м": "m",
+    "н": "h",
+    "о": "o",
+    "р": "p",
+    "с": "c",
+    "у": "y",
+    "х": "x",
+}
+
+# Слово без пробелов (дефисные артикулы остаются одним словом)
+_WORD = re.compile(r"\S+")
+# Латинские буквы, встречающиеся в токене
+_LATIN = re.compile(r"[a-zA-Z]")
+# Кириллические буквы, встречающиеся в токене
+_CYRILLIC = re.compile(r"[а-яА-Я]")
 
 
 def normalize_items(items: Sequence[SpecItem]) -> list[SpecItem]:
@@ -81,11 +118,53 @@ def _normalize_text_fields(item: SpecItem) -> dict:
     return {
         "section": clean_text(item.section),
         "code": clean_text(item.code),
-        "type_mark": clean_text(item.type_mark),
-        "name": clean_text(item.name),
+        "type_mark": restore_latin_homoglyphs(clean_text(item.type_mark)),
+        "name": restore_latin_homoglyphs(clean_text(item.name)),
         "unit": clean_text(item.unit),
         "note": clean_text(item.note) if item.note else None,
     }
+
+
+def restore_latin_homoglyphs(text: str | None) -> str:
+    """Восстановить латиницу в mixed-script токенах (type_mark).
+
+    clean_text() заменяет латинские буквы на кириллические двойники
+    (см. normalize_homoglyphs). Для артикулов это разрушает написание
+    ("Hydro-ME" → "Нуdrо-МЕ"). Функция делает обратную замену, но
+    только для слов, где есть латиница и все кириллические буквы
+    являются визуальными двойниками латиницы.
+
+    Чистая кириллица ("Труба", "соединения") не затрагивается.
+
+    Args:
+        text: Исходная строка (обычно type_mark).
+
+    Returns:
+        Строка с восстановленной латиницей в артикулах.
+
+    Examples:
+        >>> restore_latin_homoglyphs("Нуdrо-МЕ 5 СRVE")
+        'Hydro-ME 5 CRVE'
+        >>> restore_latin_homoglyphs("Труба ⌀100")
+        'Труба ⌀100'
+    """
+    if not text:
+        return ""
+
+    def _restore_word(match: re.Match[str]) -> str:
+        word = match.group(0)
+        if not _LATIN.search(word):
+            return word
+
+        def _restore_segment(segment: str) -> str:
+            cyrillic = _CYRILLIC.findall(segment)
+            if cyrillic and all(ch in _CYR_TO_LAT for ch in cyrillic):
+                return "".join(_CYR_TO_LAT.get(ch, ch) for ch in segment)
+            return segment
+
+        return "-".join(_restore_segment(part) for part in word.split("-"))
+
+    return _WORD.sub(_restore_word, text)
 
 
 def _normalize_unit(unit: str) -> str:

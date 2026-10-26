@@ -29,12 +29,12 @@ _QUANTITY_COEFF_BLOCKS = ("Трубопроводы", "Воздуховоды")
 
 # Маппинг блока на тип работ
 _BLOCK_TO_WORK_TYPE: dict[str, WorkType] = {
+    "Оборудование": WorkType.MONTAGE,
+    "Трубопроводная арматура": WorkType.INSTALLATION,
+    "Водомерные узлы": WorkType.INSTALLATION,
     "Трубопроводы": WorkType.MONTAGE,
-    "Фитинги и соединители": WorkType.MONTAGE,
-    "Арматура и КИП": WorkType.INSTALLATION,
-    "Тепловая изоляция трубопроводов": WorkType.MONTAGE,
-    "Крепёж и подвески": WorkType.MONTAGE,
-    "Оборудование": WorkType.INSTALLATION,
+    "Тепловая изоляция": WorkType.MONTAGE,
+    "Санитарные приборы": WorkType.INSTALLATION,
 }
 
 # Подстроки для определения окожушки (не поглощается)
@@ -140,9 +140,7 @@ def _absorb_insulation(
     for key, group_list in groups.items():
         block = key[0]
 
-        if block == "Тепловая изоляция трубопроводов" and not _is_duct_cover(
-            group_list
-        ):
+        if block == "Тепловая изоляция" and not _is_duct_cover(group_list):
             insulation_group = key
 
         if block == "Трубопроводы":
@@ -205,6 +203,14 @@ def _create_work_item(
     Returns:
         Сформированный WorkItem.
     """
+    if not block:
+        logger.warning(
+            "Позиция без блока: row_id={}, name={}",
+            items[0].row_id,
+            items[0].name,
+        )
+        block = "Прочее"
+
     source_row_ids = [item.row_id for item in items]
     quantity = sum(item.quantity for item in items)
 
@@ -226,7 +232,8 @@ def _create_work_item(
         is_pnr=False,
         is_complex=False,
         has_insulation=has_insulation,
-        type_mark=type_mark,
+        type_mark=items[0].type_mark or type_mark,
+        name=items[0].name or "",
         material=material,
         diameter=diameter,
     )
