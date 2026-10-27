@@ -120,7 +120,6 @@ def _feedback_to_rows(feedbacks: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "affected_rows": affected_str,
                 "status": fb.get("status", "open"),
                 "created_at": created_at,
-                "actions": f"actions_{fb['id']}",
             }
         )
     return rows
@@ -195,7 +194,11 @@ def _save_feedback() -> None:
 
     affected_rows = None
     if rows_str.strip():
-        affected_rows = [int(r.strip()) for r in rows_str.split(",") if r.strip()]
+        try:
+            affected_rows = [int(r.strip()) for r in rows_str.split(",") if r.strip()]
+        except ValueError:
+            ui.notify("Строки: введите числа через запятую", type="warning")
+            return
 
     with Database() as db:
         db.save_feedback(vor_id, issue_text, severity, affected_rows)
@@ -283,6 +286,19 @@ def create_feedback_tab() -> None:
 
     # Таблица замечаний
     _feedback_table = ui.table(columns=FEEDBACK_COLUMNS, rows=[])
+
+    # Кнопки действий в строках таблицы (id строки приходит из JS)
+    with _feedback_table.add_slot("body-cell-actions"), _feedback_table.cell("actions"):
+        ui.button("Отметить").props("flat dense").on(
+            "click",
+            js_handler="() => emit(props.row.id)",
+            handler=lambda e: _mark_fixed(int(e.args)),
+        )
+        ui.button("Удалить замечание", color="negative").props("flat dense").on(
+            "click",
+            js_handler="() => emit(props.row.id)",
+            handler=lambda e: _delete_feedback(int(e.args)),
+        )
 
     # Загрузить опции при инициализации
     _refresh_vor_select(_vor_select)
