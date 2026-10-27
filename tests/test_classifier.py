@@ -484,9 +484,7 @@ def test_flange_by_category():
         "Фланец стальной плоский приварной тип 01 PN16 DN100",
     )
     equipment.category = "Оборудование"
-    valves = equipment.model_copy(
-        update={"row_id": 2, "category": "Арматура и КИП"}
-    )
+    valves = equipment.model_copy(update={"row_id": 2, "category": "Арматура и КИП"})
 
     result = classify_items([equipment, valves], "ВК")
 
@@ -590,7 +588,6 @@ def test_equipment_override_gr():
     assert result[0].block == "Оборудование"
 
 
-
 def test_no_water_meters_block():
     """Отдельного блока «Водомерные узлы» больше нет."""
     from vor.references.loader import load_blocks
@@ -607,3 +604,12 @@ def test_water_meters_to_valves():
     result = classify_items([item], "ВК")
 
     assert result[0].block == "Арматура и КИП"
+
+
+def test_cover_block_to_pokrytie():
+    """Окожушка/оцинкованное покрытие → отдельный блок «Покрытие»."""
+    item = _make_item(1, "Окожух оцинкованный", "Покрытие теплоизоляции")
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Покрытие"

@@ -477,7 +477,7 @@ class TestAPI:
         """Загрузка шаблонов для дисциплины."""
         gen = TemplateGenerator(discipline="ВК")
         assert gen.discipline == "ВК"
-        assert len(gen.templates) == 5
+        assert len(gen.templates) == 6
 
     def test_template_order_first_wins(self):
         """Несколько совпадений — первый побеждает."""

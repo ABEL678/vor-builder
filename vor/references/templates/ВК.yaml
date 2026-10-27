@@ -57,6 +57,16 @@ templates:
     required_words:
       - "Устройство"
 
+  - id: cover
+    pattern: >-
+      Устройство защитного покрытия теплоизоляции оцинкованной сталью
+      {% if dn %}⌀{{ dn }}{% endif %}
+    conditions:
+      block:
+        - "Покрытие"
+    required_words:
+      - "Устройство"
+
   - id: sanitary
     pattern: >-
       Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}

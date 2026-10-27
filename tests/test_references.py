@@ -59,7 +59,7 @@ class TestLoad:
 
     def test_load_blocks_vk(self):
         blocks = loader.load_blocks("ВК")
-        assert len(blocks) == 5
+        assert len(blocks) == 6
         assert "fittings" not in blocks
         assert "supports" not in blocks
         assert "valves" in blocks
@@ -69,7 +69,7 @@ class TestLoad:
 
     def test_load_templates_vk(self):
         templates = loader.load_templates("ВК")
-        assert len(templates) == 5
+        assert len(templates) == 6
         assert templates[0]["id"] == "equipment"
         assert "Монтаж" in templates[0]["pattern"]
 
@@ -276,7 +276,7 @@ class TestCache:
     def test_cache_by_discipline(self):
         """Разные дисциплины — разные кэши."""
         blocks_vk = loader.load_blocks("ВК")
-        assert len(blocks_vk) == 5
+        assert len(blocks_vk) == 6
 
 
 # ========================================
