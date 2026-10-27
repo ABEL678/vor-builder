@@ -53,5 +53,11 @@ def index():
             create_feedback_tab()
 
 
-if __name__ in {"__main__", "__main__+"}:
-    ui.run(host="0.0.0.0", port=8080, title="vor-builder", storage_secret="dev-secret")
+if __name__ in {"__main__", "__mp_main__"}:
+    ui.run(
+        host="0.0.0.0",
+        port=8080,
+        title="vor-builder",
+        storage_secret="dev-secret",
+        reload=False,
+    )
