@@ -136,6 +136,7 @@ _rebuild_button: ui.button | None = None
 _progress_bar: ui.linear_progress | None = None
 _progress_label: ui.label | None = None
 _work_items: list[WorkItem] | None = None
+_all_rows: list[dict[str, Any]] | None = None
 _last_spec: dict[str, Any] | None = None
 _last_errors: list[Any] = []
 _dirty: bool = False
@@ -226,7 +227,7 @@ def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
         vor_id: ID ВОР.
         notify_missing: Показывать уведомление, если позиций нет.
     """
-    global _work_items, _last_errors
+    global _work_items, _last_errors, _all_rows
 
     if _aggrid is None or vor_id in (None, ""):
         return
@@ -254,9 +255,10 @@ def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
         _work_items = None
         _last_errors = []
 
-    _aggrid.options["rowData"] = _work_items_to_rows(_work_items or [])
+    _all_rows = _work_items_to_rows(_work_items or [])
+    _aggrid.options["rowData"] = list(_all_rows)
     _aggrid.update()
-    _set_count(len(_work_items or []))
+    _set_count(len(_all_rows), len(_all_rows))
     _update_system_options()
 
     if _rebuild_button is not None:
@@ -276,16 +278,25 @@ def _on_header_select(e) -> None:
     _load_vor_positions(e.selection[0]["id"])
 
 
-def _on_system_filter(value: Any) -> None:
-    """Отфильтровать ведомость по системе.
+def _on_system_filter(e) -> None:
+    """Отфильтровать ведомость по системе (Python, без JS).
 
     Args:
-        value: Выбранная система или «Все».
+        e: Событие ui.select (e.value — выбранная система или «Все»).
     """
     if _aggrid is None:
         return
-    text = "" if value in (None, "Все") else str(value)
-    _aggrid.run_grid_method("setGridOption", "quickFilterText", text)
+
+    value = e.value
+    all_rows = _all_rows or []
+    if value in (None, "Все"):
+        rows = list(all_rows)
+    else:
+        rows = [row for row in all_rows if row.get("system") == value]
+
+    _aggrid.options["rowData"] = rows
+    _aggrid.update()
+    _set_count(len(rows), len(all_rows))
 
 
 def _update_system_options() -> None:
@@ -298,14 +309,16 @@ def _update_system_options() -> None:
     _system_select.update()
 
 
-def _set_count(total: int) -> None:
-    """Показать количество строк без учёта фильтра.
+def _set_count(shown: int, total: int | None = None) -> None:
+    """Показать количество строк в ведомости.
 
     Args:
-        total: Всего строк в ведомости.
+        shown: Строк после фильтра.
+        total: Всего строк (None — равно shown).
     """
     if _count_label is not None:
-        _count_label.set_text(f"Показано: {total} из {total}")
+        total = shown if total is None else total
+        _count_label.set_text(f"Показано: {shown} из {total}")
         _count_label.update()
 
 
@@ -386,6 +399,24 @@ def _on_download() -> None:
     ui.download(str(path), filename=path.name)
 
 
+def _sync_row(row_id: int, col: str, value: Any) -> None:
+    """Обновить значение ячейки в полном и отфильтрованном наборах строк.
+
+    Args:
+        row_id: Скрытый id строки (индекс WorkItem).
+        col: Имя колонки.
+        value: Новое значение.
+    """
+    if _all_rows is not None:
+        for row in _all_rows:
+            if row.get("id") == row_id:
+                row[col] = value
+    if _aggrid is not None:
+        for row in _aggrid.options["rowData"]:
+            if row.get("id") == row_id:
+                row[col] = value
+
+
 def _revert_cell(row_id: int, col: str, value: Any) -> None:
     """Вернуть в грид прежнее значение ячейки.
 
@@ -396,7 +427,7 @@ def _revert_cell(row_id: int, col: str, value: Any) -> None:
     """
     if _aggrid is None:
         return
-    _aggrid.options["rowData"][row_id][col] = value
+    _sync_row(row_id, col, value)
     _aggrid.update()
 
 
@@ -443,6 +474,7 @@ def _on_cell_changed(e) -> None:
         return
 
     _work_items[row_id] = _work_items[row_id].model_copy(update={col: value})
+    _sync_row(row_id, col, value)
     _dirty = True
 
 
@@ -647,7 +679,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
     """
     global _aggrid, _status_label
     global _progress_bar, _progress_label
-    global _work_items, _last_spec, _last_errors, _rebuild_button
+    global _work_items, _last_spec, _last_errors, _rebuild_button, _all_rows
 
     if generator_type == "hybrid":
         ui.notify("Гибрид пока не реализован (этап 6)", type="warning")
@@ -722,10 +754,11 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
     _last_spec = spec
     _last_errors = result.validation_errors
     save_work_items(_work_items)
+    _all_rows = _work_items_to_rows(_work_items)
     if _aggrid is not None:
-        _aggrid.options["rowData"] = _work_items_to_rows(_work_items)
+        _aggrid.options["rowData"] = list(_all_rows)
         _aggrid.update()
-        _set_count(len(_work_items))
+        _set_count(len(_all_rows), len(_all_rows))
     _update_system_options()
     _refresh_vor_list(result.vor_id)
     if _rebuild_button is not None:

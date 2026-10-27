@@ -1310,3 +1310,42 @@ async def test_positions_title(user):
     """Над позициями — заголовок «Ведомость объёмов работ (ВОР)»."""
     await user.open("/")
     await user.should_see("Ведомость объёмов работ (ВОР)")
+
+
+def test_system_filter_python(monkeypatch):
+    """Фильтр по системе в Python: rowData сужается, счётчик обновляется."""
+
+    class _Grid:
+        def __init__(self):
+            self.options = {"rowData": []}
+
+        def update(self):
+            pass
+
+    class _Label:
+        def __init__(self):
+            self.text = ""
+
+        def set_text(self, text):
+            self.text = text
+
+        def update(self):
+            pass
+
+    grid = _Grid()
+    label = _Label()
+    all_rows = [
+        {"id": 0, "system": "В1"},
+        {"id": 1, "system": "К1"},
+    ]
+    monkeypatch.setattr(generation, "_aggrid", grid)
+    monkeypatch.setattr(generation, "_count_label", label)
+    monkeypatch.setattr(generation, "_all_rows", all_rows)
+
+    generation._on_system_filter(SimpleNamespace(value="В1"))
+    assert grid.options["rowData"] == [all_rows[0]]
+    assert label.text == "Показано: 1 из 2"
+
+    generation._on_system_filter(SimpleNamespace(value="Все"))
+    assert grid.options["rowData"] == all_rows
+    assert label.text == "Показано: 2 из 2"
