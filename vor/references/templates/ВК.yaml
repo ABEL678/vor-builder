@@ -71,7 +71,7 @@ templates:
     pattern: >-
       Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}
       в комплекте (с подключением к существующим сетям),
-      включая фасонные части и крепления
+      включая фасонные части и крепления{% if room %} (пом. {{ room }}){% endif %}
     conditions:
       block:
         - "Санитарные приборы"

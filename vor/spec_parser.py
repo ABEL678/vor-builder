@@ -44,6 +44,9 @@ _SECTION_PATTERNS = [
 ]
 _SECTION_RE = re.compile("|".join(_SECTION_PATTERNS), re.IGNORECASE)
 
+# Помещение (например, С.П1.01.036 / СП1.01.036)
+_ROOM_RE = re.compile(r"^с\.?\s*п?\s*\d", re.IGNORECASE)
+
 # Форматные символы (LRM/RLM/изоляты), которые Excel вставляет в текст.
 _FORMAT_CHARS = "\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\ufeff"
 
@@ -863,10 +866,13 @@ def _extract_items(
         "unit": [],
         "quantity": [],
         "note": [],
+        "room": [],
     }
 
     # Текущая секция для ffill
     current_section = ""
+    # Текущее помещение (для санприборов)
+    current_room = ""
     # Текущая категория (раздел СО) для ffill
     current_category = ""
 
@@ -890,6 +896,10 @@ def _extract_items(
                     break
             if matched_category is not None:
                 current_category = matched_category
+                continue
+
+            if _ROOM_RE.match(candidate_clean):
+                current_room = _clean_text(candidate_section)
                 continue
 
             if not current_section or _looks_like_system_section(candidate_section):
@@ -928,6 +938,7 @@ def _extract_items(
         data["unit"].append(unit)
         data["quantity"].append(quantity_raw)
         data["note"].append(note)
+        data["room"].append(current_room)
 
     items_df = pd.DataFrame(data)
 
@@ -1078,6 +1089,7 @@ def _to_spec_items(
             quantity=quantity,
             note=str(row["note"]).strip() if str(row["note"]).strip() else None,
             source_sheet=source_sheet,
+            room=(str(row["room"]).strip() or None if "room" in df.columns else None),
         )
         items.append(item)
 

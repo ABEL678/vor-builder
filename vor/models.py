@@ -96,6 +96,7 @@ class SpecItem(BaseModel):
     quantity: float = Field(..., ge=0, description="Количество")
     note: str | None = Field(default=None, description="Примечание")
     source_sheet: str = Field(default="", description="Имя листа")
+    room: str | None = Field(default=None, description="Помещение (С.П1.01.036 и т.п.)")
 
 
 class WorkItem(BaseModel):
@@ -147,6 +148,7 @@ class WorkItem(BaseModel):
     diameter: int | None = Field(
         default=None, description="Канонический DN в мм (из grouper)"
     )
+    room: str | None = Field(default=None, description="Помещение (для санприборов)")
 
 
 class ValidationError(BaseModel):

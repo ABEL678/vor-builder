@@ -847,8 +847,8 @@ def test_absorb_fittings_absorbs_new_patterns():
 
 def test_no_duplicates_pipes_sml_smart_sml():
     """SML и Smart SML при одинаковом материале/диаметре — одна строка."""
-    from vor.models import Discipline, SpecItem
     from vor.grouper import group_items
+    from vor.models import SpecItem
 
     items = [
         SpecItem(
@@ -879,3 +879,39 @@ def test_no_duplicates_pipes_sml_smart_sml():
 
     assert len(result) == 1
     assert result[0].quantity == 8.0
+
+
+def test_sanitary_room_kit():
+    """Санприборы одного помещения — один комплект (компл., room)."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            room="С.П1.01.036",
+            type_mark="Унитаз",
+            name="Унитаз",
+            unit="шт.",
+            quantity=1.0,
+            block="Санитарные приборы",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            room="С.П1.01.036",
+            type_mark="Раковина",
+            name="Раковина",
+            unit="шт.",
+            quantity=1.0,
+            block="Санитарные приборы",
+        ),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].unit == "компл."
+    assert result[0].quantity == 1.0
+    assert result[0].room == "С.П1.01.036"

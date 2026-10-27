@@ -143,6 +143,18 @@ def _group_key(item: SpecItem) -> tuple:
             "",
         )
 
+    if (item.block or "") == "Санитарные приборы":
+        # Санприборы: комплект по помещению (room), а не по каждой позиции.
+        return (
+            item.block or "",
+            item.room or item.section,
+            "",
+            item.material,
+            item.diameter,
+            "компл.",
+            (item.room or "").strip().lower(),
+        )
+
     return (
         item.block or "",
         item.section,
@@ -361,6 +373,11 @@ def _create_work_item(
     if block in _QUANTITY_COEFF_BLOCKS:
         quantity *= QUANTITY_COEFF
 
+    if block == "Санитарные приборы":
+        # Комплект на помещение: одна строка на room.
+        unit = "компл."
+        quantity = 1.0
+
     work_type = _BLOCK_TO_WORK_TYPE.get(block, WorkType.MONTAGE)
 
     return WorkItem(
@@ -379,6 +396,7 @@ def _create_work_item(
         name=items[0].name or "",
         material=material,
         diameter=diameter,
+        room=items[0].room,
     )
 
 
