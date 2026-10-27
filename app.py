@@ -65,17 +65,17 @@ def index():
     # Вкладки (правильный синтаксис NiceGUI 2.x)
     with ui.tabs() as tabs:
         ui.tab("specs", label="Спецификации")
+        ui.tab("val", label="Валидация СО")
         ui.tab("gen", label="Генерация ВОР")
-        ui.tab("val", label="Валидация")
         ui.tab("fb", label="Замечания")
 
     with ui.tab_panels(tabs, value=app.storage.user.pop("next_tab", "specs")):
         with ui.tab_panel("specs"):
             create_specs_tab()
-        with ui.tab_panel("gen"):
-            create_generation_tab()
         with ui.tab_panel("val"):
             create_validation_tab()
+        with ui.tab_panel("gen"):
+            create_generation_tab()
         with ui.tab_panel("fb"):
             create_feedback_tab()
 

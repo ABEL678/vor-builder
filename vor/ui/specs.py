@@ -117,7 +117,7 @@ def _open_spec(spec_id: int) -> None:
         spec_id: ID спецификации.
     """
     save_selected_spec(spec_id)
-    app.storage.user["next_tab"] = "gen"
+    app.storage.user["next_tab"] = "val"
     ui.navigate.reload()
 
 

@@ -47,8 +47,6 @@ def _on_spec_change(e) -> None:
         return
     if e.value is not None:
         save_selected_spec(int(e.value))
-    _update_spec_title()
-    _update_header_for_current()
 
 
 # ============================================
@@ -64,6 +62,15 @@ AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
         "minWidth": 60,
         "sortable": False,
         "filter": False,
+    },
+    {
+        "field": "system",
+        "headerName": "Система",
+        "editable": False,
+        "width": 120,
+        "minWidth": 100,
+        "sortable": True,
+        "filter": True,
     },
     {
         "field": "work_name",
@@ -103,24 +110,6 @@ AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
         "filter": False,
     },
     {
-        "field": "system",
-        "headerName": "Система",
-        "editable": False,
-        "width": 120,
-        "minWidth": 100,
-        "sortable": True,
-        "filter": True,
-    },
-    {
-        "field": "spec_code",
-        "headerName": "СО",
-        "editable": False,
-        "width": 180,
-        "minWidth": 140,
-        "sortable": True,
-        "filter": True,
-    },
-    {
         "field": "block",
         "headerName": "Блок",
         "editable": False,
@@ -138,9 +127,9 @@ AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
 
 _aggrid: ui.aggrid | None = None
 _status_label: ui.label | None = None
-_spec_title: ui.label | None = None
 _spec_select: ui.select | None = None
 _header_table: ui.table | None = None
+_vor_select: ui.select | None = None
 _system_select: ui.select | None = None
 _count_label: ui.label | None = None
 _download_button: ui.button | None = None
@@ -174,55 +163,135 @@ def _specs_to_select_options(specs: list[dict[str, Any]]) -> dict[str, str]:
     return options
 
 
-def _update_spec_title() -> None:
-    """Обновить заголовок «СО: <code (revision, discipline)>»."""
-    if _spec_title is None:
-        return
-    if _spec_select is None or _spec_select.value is None:
-        _spec_title.set_text("СО: —")
-    else:
-        value = str(_spec_select.value)
-        _spec_title.set_text(f"СО: {_spec_select.options.get(value, value)}")
-    _spec_title.update()
-
-
-def _fill_header(spec: dict[str, Any] | None = None, result: Any = None) -> None:
-    """Заполнить таблицу-шапку «ВОР ↔ СО».
+def _refresh_vor_list(selected_id: Any = None) -> None:
+    """Обновить select ВОР и таблицу-шапку из БД.
 
     Args:
-        spec: Спецификация из БД (None — очистить/взять _last_spec).
-        result: PipelineResult после генерации (None — до генерации).
+        selected_id: ID ВОР для выбора после обновления (или None).
     """
-    if _header_table is None:
+    if _vor_select is None or _header_table is None:
         return
 
-    data = spec or _last_spec or {}
-    positions = len(result.work_items) if result is not None else 0
-    errors = len(result.validation_errors) if result is not None else 0
-    vor_code = f"ВОР-{data['spec_code']}" if result is not None else "—"
+    with Database() as db:
+        vors = db.list_vor_documents()
+        specs = {s["id"]: s for s in db.list_specifications()}
+        options: dict[str, str] = {}
+        rows: list[dict[str, Any]] = []
+        files: dict[int, str] = {}
+        for vor in vors:
+            full = db.get_vor(vor["id"]) or {}
+            files[vor["id"]] = str(full.get("output_file") or "")
+            metrics = full.get("metrics") or {}
+            if not isinstance(metrics, dict):
+                metrics = {}
+            spec = specs.get(vor["spec_id"], {})
+            created = str(vor.get("created_at") or "")[:10]
+            options[str(vor["id"])] = (
+                f"{vor['spec_code']} ({vor['revision']}, {created})"
+            )
+            rows.append(
+                {
+                    "id": vor["id"],
+                    "vor_code": f"ВОР-{vor['spec_code']}",
+                    "spec_code": vor["spec_code"],
+                    "revision": vor["revision"],
+                    "date": created,
+                    "discipline": spec.get("discipline", "—"),
+                    "positions": metrics.get("work_items_count", "—"),
+                    "errors": metrics.get("errors_count", "—"),
+                }
+            )
 
-    _header_table.rows = [
-        {
-            "vor_code": vor_code,
-            "spec_code": data.get("spec_code", "—"),
-            "revision": data.get("revision", "—"),
-            "date": data.get("revision_date", "—"),
-            "discipline": data.get("discipline", "—"),
-            "positions": positions,
-            "errors": errors,
-        }
-    ]
+    _vor_select.options = options
+    _vor_select.update()
+    _header_table.rows = rows
     _header_table.update()
 
+    if selected_id is None:
+        current = get_output_path()
+        if current:
+            for vor_id, output_file in files.items():
+                if output_file and Path(output_file) == Path(str(current)):
+                    selected_id = vor_id
+                    break
 
-def _update_header_for_current() -> None:
-    """Обновить шапку по выбранной в select спецификации."""
-    if _spec_select is None or _spec_select.value is None:
-        _fill_header({})
+    if selected_id is not None and str(selected_id) in options:
+        safe_set(_vor_select, str(selected_id))
+        _load_vor_positions(selected_id, notify_missing=False)
+
+
+def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
+    """Загрузить позиции ВОР в AG Grid.
+
+    Полные позиции доступны только для последней генерации (state);
+    для остальных ВОР в БД хранится только трассировка.
+
+    Args:
+        vor_id: ID ВОР.
+        notify_missing: Показывать уведомление, если позиций нет.
+    """
+    global _work_items, _last_errors
+
+    if _aggrid is None or vor_id in (None, ""):
         return
+
     with Database() as db:
-        spec = db.get_specification(int(_spec_select.value))
-    _fill_header(spec or {})
+        vor = db.get_vor(int(vor_id))
+
+    if vor is None:
+        return
+
+    current = get_output_path()
+    same_file = bool(
+        current
+        and vor.get("output_file")
+        and Path(str(vor["output_file"])) == Path(str(current))
+    )
+
+    if same_file:
+        saved = get_work_items()
+        _work_items = (
+            [WorkItem.model_validate(item) for item in saved] if saved else None
+        )
+        _last_errors = []
+    else:
+        _work_items = None
+        _last_errors = []
+
+    _aggrid.options["rowData"] = _work_items_to_rows(_work_items or [])
+    _aggrid.update()
+    _set_count(len(_work_items or []))
+    _update_system_options()
+
+    if _rebuild_button is not None:
+        _rebuild_button.enabled = bool(_work_items)
+    if not _work_items and notify_missing:
+        ui.notify("Позиции доступны только для последней генерации", type="info")
+
+
+def _on_vor_select(e) -> None:
+    """Обработать выбор ВОР в ui.select.
+
+    Args:
+        e: Событие ui.select (e.value — ID ВОР).
+    """
+    if is_restoring():
+        return
+    _load_vor_positions(e.value)
+
+
+def _on_header_select(e) -> None:
+    """Обработать выбор строки в таблице-шапке ВОР.
+
+    Args:
+        e: Событие выбора строки (e.selection — выбранные строки).
+    """
+    if is_restoring() or not e.selection:
+        return
+    vor_id = e.selection[0]["id"]
+    if _vor_select is not None:
+        safe_set(_vor_select, str(vor_id))
+    _load_vor_positions(vor_id)
 
 
 def _on_system_filter(value: Any) -> None:
@@ -302,7 +371,6 @@ def _work_items_to_rows(items: list[WorkItem]) -> list[dict[str, Any]]:
                 "quantity": item.quantity,
                 "source_row_ids": ", ".join(str(r) for r in item.source_row_ids),
                 "system": item.system or "",
-                "spec_code": (_last_spec or {}).get("spec_code", ""),
                 "block": item.block,
             }
         )
@@ -457,46 +525,56 @@ def create_generation_tab() -> None:
     """
     global _aggrid, _status_label, _download_button, _rebuild_button
     global _progress_bar, _progress_label
-    global _spec_title, _spec_select, _work_items
-    global _header_table, _system_select, _last_spec
-
+    global _spec_select, _work_items
+    global _header_table, _system_select, _last_spec, _vor_select
     # Заголовок
     ui.label("Генерация ВОР").classes("text-h5 mt-4")
 
-    # Выбор спецификации
-    ui.label("Спецификация")
+    # Выбор ВОР (сверху)
+    _vor_select = ui.select(
+        options={},
+        label="ВОР",
+        on_change=_on_vor_select,
+    ).classes("w-1/2")
+
+    # Таблица-шапка — перечень ВОР
+    _header_table = (
+        ui.table(
+            columns=[
+                {"name": "vor_code", "label": "Шифр ВОР", "field": "vor_code"},
+                {"name": "spec_code", "label": "СО", "field": "spec_code"},
+                {"name": "revision", "label": "Ревизия", "field": "revision"},
+                {"name": "date", "label": "Дата", "field": "date"},
+                {"name": "discipline", "label": "Дисциплина", "field": "discipline"},
+                {
+                    "name": "positions",
+                    "label": "Позиций",
+                    "field": "positions",
+                    "align": "right",
+                },
+                {
+                    "name": "errors",
+                    "label": "Ошибок",
+                    "field": "errors",
+                    "align": "right",
+                },
+            ],
+            rows=[],
+            selection="single",
+            on_select=_on_header_select,
+        )
+        .props('flat bordered dense no-data-label="ВОР ещё не сформирована"')
+        .classes("text-base")
+    )
+
+    ui.separator()
+
+    # Выбор СО для новой генерации
+    ui.label("СО для новой генерации")
     spec_select = ui.select(
         options={},
     ).classes("w-1/2")
     _spec_select = spec_select
-    _spec_title = ui.label("СО: —").classes("text-subtitle2")
-
-    # Таблица-шапка «ВОР ↔ СО»
-    _header_table = ui.table(
-        columns=[
-            {"name": "vor_code", "label": "Шифр ВОР", "field": "vor_code"},
-            {"name": "spec_code", "label": "СО", "field": "spec_code"},
-            {"name": "revision", "label": "Ревизия", "field": "revision"},
-            {"name": "date", "label": "Дата", "field": "date"},
-            {"name": "discipline", "label": "Дисциплина", "field": "discipline"},
-            {
-                "name": "positions",
-                "label": "Позиций",
-                "field": "positions",
-                "align": "right",
-            },
-            {
-                "name": "errors",
-                "label": "Ошибок",
-                "field": "errors",
-                "align": "right",
-            },
-        ],
-        rows=[],
-    ).props('flat bordered dense no-data-label="ВОР ещё не сформирована"')
-    _fill_header({})
-
-    # Обработчик выбора СО
     spec_select.on_value_change(_on_spec_change)
 
     # Кнопка «Сгенерировать»
@@ -540,8 +618,8 @@ def create_generation_tab() -> None:
                 ":getRowId": "params => String(params.data.id)",
             }
         )
-        .classes("w-full h-96")
-        .style("min-width: 1200px")
+        .classes("w-full")
+        .style("min-width: 1400px; font-size: 14px; height: 600px;")
     )
     _aggrid.on("cellValueChanged", _on_cell_changed)
     _aggrid.on("filterChanged", _update_count)
@@ -559,20 +637,8 @@ def create_generation_tab() -> None:
     # Загрузить опции при инициализации
     _refresh_spec_select(spec_select)
 
-    # Восстановить результаты прошлой генерации (после reload страницы)
-    saved_items = get_work_items()
-    if saved_items:
-        spec_id = get_last_spec_id()
-        if spec_id is not None and _last_spec is None:
-            with Database() as db:
-                _last_spec = db.get_specification(spec_id)
-        _work_items = [WorkItem.model_validate(item) for item in saved_items]
-        _fill_header(_last_spec)
-        _aggrid.options["rowData"] = _work_items_to_rows(_work_items)
-        _aggrid.update()
-        _rebuild_button.enabled = True
-        _set_count(len(_work_items))
-        _update_system_options()
+    # Перечень ВОР + восстановление последней ведомости
+    _refresh_vor_list()
 
 
 def _refresh_spec_select(select: ui.select) -> None:
@@ -594,9 +660,6 @@ def _refresh_spec_select(select: ui.select) -> None:
     saved_spec = get_selected_spec()
     if saved_spec is not None and str(saved_spec) in options:
         safe_set(select, str(saved_spec))
-
-    _update_spec_title()
-    _update_header_for_current()
 
 
 async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
@@ -691,7 +754,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         _aggrid.update()
         _set_count(len(_work_items))
     _update_system_options()
-    _fill_header(spec, result)
+    _refresh_vor_list(result.vor_id)
     if _rebuild_button is not None:
         _rebuild_button.enabled = True
 
