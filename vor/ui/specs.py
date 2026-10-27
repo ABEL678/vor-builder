@@ -107,6 +107,7 @@ def _specs_to_rows(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 _specs_table: ui.table | None = None
 _spec_items_dialog: ui.dialog | None = None
+_spec_items_card: ui.card | None = None
 _spec_items_table: ui.table | None = None
 
 SPEC_ITEM_COLUMNS: list[dict[str, Any]] = [
@@ -202,6 +203,7 @@ def _load_spec_items(spec_id: int) -> None:
 
     _spec_items_table.rows = [
         {
+            "id": item.get("id"),
             "index": idx,
             "type_mark": item.get("type_mark", ""),
             "name": item.get("name", ""),
@@ -326,7 +328,7 @@ def create_specs_tab() -> None:
     """
     # Таблица (глобальная переменная для обновления)
     global _specs_table
-    global _spec_items_dialog, _spec_items_table
+    global _spec_items_dialog, _spec_items_card, _spec_items_table
     table: ui.table = ui.table(columns=[], rows=[]).props('no-data-label="Нет данных"')
     _specs_table = table
 
@@ -342,13 +344,20 @@ def create_specs_tab() -> None:
             )
             ui.button("Отмена", on_click=lambda: dialog.submit(False))
 
-    # Диалог позиций СО (один раз)
-    with ui.dialog() as items_dialog, ui.card().classes("w-full"):
+    # Диалог позиций СО (один раз, широкая таблица)
+    with (
+        ui.dialog() as items_dialog,
+        ui.card().style("min-width: 1400px; max-width: 95vw") as items_card,
+    ):
         ui.label("Позиции СО").classes("text-subtitle1")
-        _spec_items_table = ui.table(columns=SPEC_ITEM_COLUMNS, rows=[]).props(
-            'flat bordered dense no-data-label="Нет данных"'
+        _spec_items_table = (
+            ui.table(columns=SPEC_ITEM_COLUMNS, rows=[])
+            .props('flat bordered dense wrap-cells no-data-label="Нет данных"')
+            .classes("w-full")
         )
+    items_dialog.props("maximized")
     _spec_items_dialog = items_dialog
+    _spec_items_card = items_card
 
     # Кнопки действий в строках таблицы (id строки приходит из JS)
     with table.add_slot("body-cell-actions"), table.cell("actions"):
