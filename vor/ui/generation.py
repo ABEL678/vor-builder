@@ -21,12 +21,14 @@ from vor.models import WorkItem
 from vor.pipeline import generate_vor
 from vor.ui.state import (
     get_last_spec_id,
+    get_last_vor_id,
     get_output_path,
     get_selected_spec,
     get_work_items,
     is_restoring,
     safe_set,
     save_last_spec_id,
+    save_last_vor_id,
     save_output_path,
     save_selected_spec,
     save_work_items,
@@ -132,6 +134,7 @@ _header_table: ui.table | None = None
 _system_select: ui.select | None = None
 _count_label: ui.label | None = None
 _download_button: ui.button | None = None
+_generate_button: ui.button | None = None
 _rebuild_button: ui.button | None = None
 _progress_bar: ui.linear_progress | None = None
 _progress_label: ui.label | None = None
@@ -176,10 +179,8 @@ def _refresh_vor_list(selected_id: Any = None) -> None:
         vors = db.list_vor_documents()
         specs = {s["id"]: s for s in db.list_specifications()}
         rows: list[dict[str, Any]] = []
-        files: dict[int, str] = {}
         for vor in vors:
             full = db.get_vor(vor["id"]) or {}
-            files[vor["id"]] = str(full.get("output_file") or "")
             metrics = full.get("metrics") or {}
             if not isinstance(metrics, dict):
                 metrics = {}
@@ -202,18 +203,11 @@ def _refresh_vor_list(selected_id: Any = None) -> None:
     _header_table.update()
 
     if selected_id is None:
-        current = get_output_path()
-        if current:
-            for vor_id, output_file in files.items():
-                if output_file and Path(output_file) == Path(str(current)):
-                    selected_id = vor_id
-                    break
+        selected_id = get_last_vor_id()
 
     if selected_id is not None:
         row = next((r for r in rows if r["id"] == selected_id), None)
         if row is not None:
-            _header_table.selected = [row]
-            _header_table.update()
             _load_vor_positions(selected_id, notify_missing=False)
 
 
@@ -238,22 +232,28 @@ def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
     if vor is None:
         return
 
-    current = get_output_path()
-    same_file = bool(
-        current
-        and vor.get("output_file")
-        and Path(str(vor["output_file"])) == Path(str(current))
-    )
-
-    if same_file:
-        saved = get_work_items()
-        _work_items = (
-            [WorkItem.model_validate(item) for item in saved] if saved else None
-        )
-        _last_errors = []
-    else:
+    last_vor_id = get_last_vor_id()
+    if last_vor_id is None or int(vor_id) != last_vor_id:
         _work_items = None
         _last_errors = []
+        _all_rows = []
+        _aggrid.options["rowData"] = []
+        _aggrid.update()
+        _set_count(0, 0)
+        _update_system_options()
+        if _rebuild_button is not None:
+            _rebuild_button.enabled = False
+        if notify_missing:
+            ui.notify(
+                "Позиции хранятся только для последней генерации "
+                f"(ID={last_vor_id})",
+                type="warning",
+            )
+        return
+
+    saved = get_work_items()
+    _work_items = [WorkItem.model_validate(item) for item in saved] if saved else None
+    _last_errors = []
 
     _all_rows = _work_items_to_rows(_work_items or [])
     _aggrid.options["rowData"] = list(_all_rows)
@@ -264,18 +264,7 @@ def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
     if _rebuild_button is not None:
         _rebuild_button.enabled = bool(_work_items)
     if not _work_items and notify_missing:
-        ui.notify("Позиции доступны только для последней генерации", type="info")
-
-
-def _on_header_select(e) -> None:
-    """Обработать выбор строки в таблице-шапке ВОР.
-
-    Args:
-        e: Событие выбора строки (e.selection — выбранные строки).
-    """
-    if is_restoring() or not e.selection:
-        return
-    _load_vor_positions(e.selection[0]["id"])
+        ui.notify(f"Позиции для ВОР ID={vor_id} недоступны", type="warning")
 
 
 def _on_system_filter(e) -> None:
@@ -538,7 +527,7 @@ def create_generation_tab() -> None:
     Кнопка «Скачать XLSX» активна, если в state есть существующий файл.
     """
     global _aggrid, _status_label, _download_button, _rebuild_button
-    global _progress_bar, _progress_label
+    global _progress_bar, _progress_label, _generate_button
     global _spec_select, _work_items
     global _header_table, _system_select, _last_spec
     # Заголовок
@@ -552,45 +541,52 @@ def create_generation_tab() -> None:
     _spec_select = spec_select
     spec_select.on_value_change(_on_spec_change)
 
-    ui.button(
+    _generate_button = ui.button(
         "Сгенерировать",
         on_click=lambda: _generate_vor(spec_select.value, "template"),
     )
 
-    # Таблица-шапка — перечень ВОР (выбор строки)
-    _header_table = (
-        ui.table(
-            columns=[
-                {"name": "vor_code", "label": "Шифр ВОР", "field": "vor_code"},
-                {"name": "spec_code", "label": "СО", "field": "spec_code"},
-                {"name": "revision", "label": "Ревизия", "field": "revision"},
-                {"name": "date", "label": "Дата", "field": "date"},
-                {"name": "discipline", "label": "Дисциплина", "field": "discipline"},
-                {
-                    "name": "positions",
-                    "label": "Позиций",
-                    "field": "positions",
-                    "align": "right",
-                },
-                {
-                    "name": "errors",
-                    "label": "Ошибок",
-                    "field": "errors",
-                    "align": "right",
-                },
-            ],
-            rows=[],
-            selection="single",
-            on_select=_on_header_select,
-        )
-        .props('flat bordered dense no-data-label="ВОР ещё не сформирована"')
-        .classes("text-base")
-        .style("min-height: 200px;")
-    )
-
-    # Прогресс-бар (постоянный: не удаляется вместе с карточкой)
-    _progress_bar = ui.linear_progress(value=0, show_value=False).classes("w-full")
+    # Прогресс-бар — сразу под кнопкой
+    _progress_bar = ui.linear_progress(value=0, show_value=True).classes("w-full")
     _progress_label = ui.label("—").classes("text-caption")
+
+    # Таблица-шапка — перечень ВОР (кнопка «Показать»)
+    _header_table = ui.table(
+        columns=[
+            {"name": "vor_code", "label": "Шифр ВОР", "field": "vor_code"},
+            {"name": "spec_code", "label": "СО", "field": "spec_code"},
+            {"name": "revision", "label": "Ревизия", "field": "revision"},
+            {"name": "date", "label": "Дата", "field": "date"},
+            {"name": "discipline", "label": "Дисциплина", "field": "discipline"},
+            {
+                "name": "positions",
+                "label": "Позиций",
+                "field": "positions",
+                "align": "right",
+            },
+            {
+                "name": "errors",
+                "label": "Ошибок",
+                "field": "errors",
+                "align": "right",
+            },
+            {
+                "name": "actions",
+                "label": "Действия",
+                "field": "actions",
+                "align": "center",
+            },
+        ],
+        rows=[],
+    ).props('flat bordered dense no-data-label="ВОР ещё не сформирована"')
+    _header_table.classes("text-base").style("min-height: 200px;")
+
+    with _header_table.add_slot("body-cell-actions"), _header_table.cell("actions"):
+        ui.button("Показать").props("flat dense").on(
+            "click",
+            js_handler="() => emit(props.row.id)",
+            handler=lambda e: _load_vor_positions(int(e.args)),
+        )
 
     # Статус
     _status_label = ui.label()
@@ -708,7 +704,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         if _progress_bar is not None:
             _progress_bar.set_value(step / 8)
         if _progress_label is not None:
-            _progress_label.set_text(f"{step}/8 — {message}")
+            _progress_label.set_text(f"Шаг {step}/8 — {message}")
 
     def _progress_cb(step: int, message: str) -> None:
         """Колбэк pipeline из worker-потока → event loop."""
@@ -718,12 +714,15 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
     if _progress_bar is not None:
         _progress_bar.set_value(0)
     if _progress_label is not None:
-        _progress_label.set_text("0/8 — Старт")
+        _progress_label.set_text("Шаг 0/8 — Старт")
 
     # Показать индикатор загрузки
     with ui.card().classes("w-full mt-4") as card:
         ui.markdown("**Генерация...**").classes("text-subtitle2")
         ui.spinner()
+
+    if _generate_button is not None:
+        _generate_button.enabled = False
 
     try:
         result = await asyncio.to_thread(
@@ -742,10 +741,13 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         return
     finally:
         card.delete()
+        if _generate_button is not None:
+            _generate_button.enabled = True
 
     # Сохранить путь к файлу и активировать скачивание
     save_output_path(result.output_path)
     save_last_spec_id(int(spec_id))
+    save_last_vor_id(result.vor_id)
     if _download_button is not None:
         _download_button.enabled = True
 

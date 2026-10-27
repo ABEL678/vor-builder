@@ -26,6 +26,7 @@ from vor.ui.state import (
     get_output_path,
     get_selected_spec,
     save_generator_type,
+    save_last_vor_id,
     save_output_path,
     save_selected_spec,
 )
@@ -133,6 +134,7 @@ def _fake_result(
     tmp_path: Path,
     work_items: list[WorkItem] | None = None,
     errors: list[ValidationError] | None = None,
+    vor_id: int | None = None,
 ) -> PipelineResult:
     """PipelineResult без реального парсинга и сборки Excel."""
     return PipelineResult(
@@ -140,7 +142,7 @@ def _fake_result(
         validation_errors=errors or [],
         output_path=tmp_path / "ВОР.xlsx",
         spec_id=None,
-        vor_id=None,
+        vor_id=vor_id,
     )
 
 
@@ -977,6 +979,50 @@ async def test_generation_writes_to_db(user, tmp_path, monkeypatch):
         assert len(db.list_vor_documents()) == 1
 
 
+async def test_generation_progress_bar_integration(user, tmp_path, monkeypatch):
+    """Реальный pipeline: прогресс-бар доходит до 1.0 и «Шаг 8/8»."""
+    real_spec = Path("data/input/АТ-РД-ВК-С-00-СО12.xlsx")
+    assert real_spec.is_file()
+
+    db_file = tmp_path / "test.db"
+    fake_db = _FakeDB()
+    fake_db.get_specification = lambda spec_id: {
+        **_SPEC,
+        "source_file": str(real_spec),
+    }
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation, "settings", SimpleNamespace(db_full_path=str(db_file))
+    )
+
+    def fake_generate(**kwargs):
+        kwargs["output_path"] = tmp_path / "ВОР.xlsx"
+        return real_generate_vor(**kwargs)
+
+    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[1]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+
+    for _ in range(120):
+        if (
+            generation._progress_bar is not None
+            and generation._progress_bar.value == 1.0
+        ):
+            break
+        await asyncio.sleep(0.5)
+    else:
+        raise AssertionError("прогресс-бар не дошёл до 1.0")
+
+    assert generation._progress_label is not None
+    assert "8/8" in (generation._progress_label.text or "")
+
+
 async def test_generation_restores_grid_after_reload(user, tmp_path, monkeypatch):
     """После reload grid и «Пересобрать» восстанавливаются из state."""
     fake_db = _FakeDB()
@@ -989,7 +1035,7 @@ async def test_generation_restores_grid_after_reload(user, tmp_path, monkeypatch
     monkeypatch.setattr(
         generation,
         "generate_vor",
-        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items(), vor_id=37),
     )
     clear()
 
@@ -1121,19 +1167,27 @@ async def test_aggrid_no_spec_code_column(user, monkeypatch):
     ]
 
 
-async def test_vor_row_click_loads_positions(user, tmp_path, monkeypatch):
-    """Выбор строки ВОР в шапке загружает позиции в AG Grid."""
+async def test_show_button_in_header(user, monkeypatch):
+    """В шапке есть колонка «Действия» и кнопка «Показать»."""
     fake_db = _FakeDB()
-    fake_db.get_vor = lambda vor_id: {
-        "id": int(vor_id),
-        "output_file": str(tmp_path / "ВОР.xlsx"),
-        "metrics": {"work_items_count": 2, "errors_count": 0},
-    }
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+
+    header = _header_table(user)
+    assert "actions" in [c["name"] for c in header.columns]
+    assert user.find(kind=ui.button, content="Показать").elements
+
+
+async def test_show_button_loads_positions(user, tmp_path, monkeypatch):
+    """Кнопка «Показать» загружает позиции последней ВОР."""
+    fake_db = _FakeDB()
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
     monkeypatch.setattr(
         generation,
         "generate_vor",
-        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items(), vor_id=37),
     )
     clear()
 
@@ -1146,11 +1200,7 @@ async def test_vor_row_click_loads_positions(user, tmp_path, monkeypatch):
     await user.should_see("Готово: 2 позиций")
 
     generation._work_items = None
-    header = _header_table(user)
-    row = next(r for r in header.rows if r["id"] == 37)
-    user.find(kind=ui.table).trigger(
-        "selection", {"added": True, "rows": [row], "keys": [37]}
-    )
+    user.find(kind=ui.button, content="Показать").trigger("click", 37)
 
     grid = next(iter(user.find(kind=ui.aggrid).elements))
     assert len(grid.options["rowData"]) == 2
@@ -1170,21 +1220,18 @@ async def test_header_table_bigger(user, monkeypatch):
     assert "200px" in header.style.get("min-height", "")
 
 
-async def test_header_selection_without_positions_notifies(user, monkeypatch):
-    """Выбор исторической ВОР без позиций показывает уведомление."""
+async def test_show_button_notify_old_vor(user, monkeypatch):
+    """«Показать» для старой ВОР — предупреждение, грид очищается."""
     fake_db = _FakeDB()
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
     clear()
 
     await user.open("/")
+    save_last_vor_id(37)
 
-    header = _header_table(user)
-    row = next(r for r in header.rows if r["id"] == 1)
-    user.find(kind=ui.table).trigger(
-        "selection", {"added": True, "rows": [row], "keys": [1]}
-    )
+    user.find(kind=ui.button, content="Показать").trigger("click", 1)
 
-    await user.should_see("Позиции доступны только для последней генерации")
+    await user.should_see("(ID=37)")
     grid = next(iter(user.find(kind=ui.aggrid).elements))
     assert grid.options["rowData"] == []
 
@@ -1236,7 +1283,7 @@ async def test_tabs_order(user):
 
 
 async def test_header_table_columns(user, monkeypatch):
-    """Таблица-шапка содержит 7 колонок ВОР ↔ СО."""
+    """Таблица-шапка содержит 8 колонок (включая «Действия»)."""
     fake_db = _FakeDB()
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
     clear()
@@ -1253,22 +1300,18 @@ async def test_header_table_columns(user, monkeypatch):
         "discipline",
         "positions",
         "errors",
+        "actions",
     ]
 
 
-async def test_header_table_selected_after_reload(user, tmp_path, monkeypatch):
-    """После reload выбранная строка шапки соответствует последней ВОР."""
+async def test_last_vor_loaded_after_reload(user, tmp_path, monkeypatch):
+    """После reload позиции последней ВОР восстанавливаются из state."""
     fake_db = _FakeDB()
-    fake_db.get_vor = lambda vor_id: {
-        "id": int(vor_id),
-        "output_file": (str(tmp_path / "ВОР.xlsx") if str(vor_id) == "37" else ""),
-        "metrics": {"work_items_count": 2, "errors_count": 0},
-    }
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
     monkeypatch.setattr(
         generation,
         "generate_vor",
-        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items(), vor_id=37),
     )
     clear()
 
@@ -1283,8 +1326,8 @@ async def test_header_table_selected_after_reload(user, tmp_path, monkeypatch):
     generation._work_items = None
     await user.open("/")
 
-    header = _header_table(user)
-    assert [r["id"] for r in header.selected] == [37]
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
+    assert len(grid.options["rowData"]) == 2
 
 
 async def test_order_spec_header_grid(user, monkeypatch):
@@ -1349,3 +1392,18 @@ def test_system_filter_python(monkeypatch):
     generation._on_system_filter(SimpleNamespace(value="Все"))
     assert grid.options["rowData"] == all_rows
     assert label.text == "Показано: 2 из 2"
+
+
+async def test_progress_bar_under_button(user, monkeypatch):
+    """Прогресс-бар расположен между кнопкой и таблицей-шапкой."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+
+    button = next(iter(user.find(kind=ui.button, content="Сгенерировать").elements))
+    bar = next(iter(user.find(kind=ui.linear_progress).elements))
+    header = _header_table(user)
+
+    assert button.id < bar.id < header.id
