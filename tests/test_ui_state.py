@@ -16,6 +16,7 @@ from vor.ui import state as state_mod
 from vor.ui.state import (
     KEY_GENERATOR_TYPE,
     KEY_LAST_SPEC_ID,
+    KEY_LAST_VOR_ID,
     KEY_OUTPUT_PATH,
     KEY_SELECTED_SPEC,
     KEY_SELECTED_VOR,
@@ -23,6 +24,7 @@ from vor.ui.state import (
     clear,
     get_generator_type,
     get_last_spec_id,
+    get_last_vor_id,
     get_output_path,
     get_selected_spec,
     get_selected_vor,
@@ -31,6 +33,7 @@ from vor.ui.state import (
     safe_set,
     save_generator_type,
     save_last_spec_id,
+    save_last_vor_id,
     save_output_path,
     save_selected_spec,
     save_selected_vor,
@@ -211,6 +214,14 @@ def test_last_spec_id_roundtrip():
     assert get_last_spec_id() is None
 
 
+def test_last_vor_id_roundtrip():
+    """save_last_vor_id/get_last_vor_id: int ↔ str."""
+    save_last_vor_id(39)
+    assert get_last_vor_id() == 39
+    save_last_vor_id(None)
+    assert get_last_vor_id() is None
+
+
 def test_keys_are_constants():
     """Константы KEY_* определены и не пустые."""
     assert KEY_SELECTED_SPEC
@@ -219,3 +230,4 @@ def test_keys_are_constants():
     assert KEY_OUTPUT_PATH == "output_path"
     assert KEY_WORK_ITEMS == "work_items"
     assert KEY_LAST_SPEC_ID == "last_spec_id"
+    assert KEY_LAST_VOR_ID == "last_vor_id"

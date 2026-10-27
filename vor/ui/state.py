@@ -38,6 +38,7 @@ KEY_GENERATOR_TYPE = "generator_type"
 KEY_OUTPUT_PATH = "output_path"
 KEY_WORK_ITEMS = "work_items"
 KEY_LAST_SPEC_ID = "last_spec_id"
+KEY_LAST_VOR_ID = "last_vor_id"
 
 # ============================================
 # FALLBACK STORAGE
@@ -249,6 +250,27 @@ def save_last_spec_id(spec_id: int | None) -> None:
         spec_id: ID спецификации или None (сбросить).
     """
     _set(KEY_LAST_SPEC_ID, str(spec_id) if spec_id is not None else None)
+
+
+def get_last_vor_id() -> int | None:
+    """Восстановить ID ВОР последней генерации.
+
+    Returns:
+        ID ВОР или None.
+    """
+    value = _get(KEY_LAST_VOR_ID)
+    if value is None:
+        return None
+    return int(value)
+
+
+def save_last_vor_id(vor_id: int | None) -> None:
+    """Сохранить ID ВОР последней генерации.
+
+    Args:
+        vor_id: ID ВОР или None (сбросить).
+    """
+    _set(KEY_LAST_VOR_ID, str(vor_id) if vor_id is not None else None)
 
 
 def clear() -> None:
