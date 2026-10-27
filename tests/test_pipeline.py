@@ -207,6 +207,35 @@ def test_pipeline_empty_items(tmp_path: Path) -> None:
     assert result.output_path.exists()
 
 
+def test_generate_vor_progress_cb(tmp_path: Path) -> None:
+    """progress_cb вызывается 9 раз: шаги 0..8."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+    calls: list[tuple[int, str]] = []
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: []),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="CODE",
+            revision="REV",
+            output_path=tmp_path / "ВОР.xlsx",
+            db_path=None,
+            progress_cb=lambda step, message: calls.append((step, message)),
+        )
+
+    assert result.output_path is not None
+    assert [step for step, _ in calls] == [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    assert all(message for _, message in calls)
+
+
 def test_pipeline_parse_error(tmp_path: Path) -> None:
     """FileNotFoundError → VorBuilderError."""
     missing_file = tmp_path / "missing.xlsx"

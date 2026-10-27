@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -71,9 +72,33 @@ class PipelineResult:
     metrics: dict = field(default_factory=dict)
 
 
+#: Колбэк прогресса: (шаг 0..8, описание шага).
+ProgressCallback = Callable[[int, str], None]
+
+
 # ====================================================================
 # ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 # ====================================================================
+
+
+def _report_progress(
+    cb: ProgressCallback | None,
+    step: int,
+    message: str,
+) -> None:
+    """Сообщить о прогрессе генерации.
+
+    Args:
+        cb: Колбэк прогресса (может быть None).
+        step: Номер шага (0 — старт, 8 — готово).
+        message: Описание шага.
+    """
+    if cb is None:
+        return
+    try:
+        cb(step, message)
+    except Exception as e:
+        logger.warning("progress_cb: {}", e)
 
 
 def _extract_spec_code(spec_path: Path) -> str:
@@ -162,6 +187,7 @@ def generate_vor(
     output_path: str | Path | None = None,
     generator_type: str = "template",
     db_path: str | Path | None = None,
+    progress_cb: ProgressCallback | None = None,
 ) -> PipelineResult:
     """Сгенерировать ВОР из файла спецификации оборудования.
 
@@ -183,6 +209,9 @@ def generate_vor(
         output_path: Путь сохранения xlsx (None = auto).
         generator_type: Тип генератора ("template", "hybrid", "fine_tuned").
         db_path: Путь к БД (None = не сохранять).
+        progress_cb: Колбэк прогресса (шаг 0..8, описание). Вызывается
+            9 раз: 0 — старт, 1..8 — после каждого шага. Исключения
+            в колбэке логируются и не ломают генерацию.
 
     Returns:
         PipelineResult с результатами генерации.
@@ -220,6 +249,8 @@ def generate_vor(
 
     metrics: dict = {}
 
+    _report_progress(progress_cb, 0, "Старт")
+
     # =========================================================================
     # 1. Парсинг
     # =========================================================================
@@ -232,6 +263,7 @@ def generate_vor(
 
     metrics["parsed_count"] = len(items)
     logger.info("Парсинг завершён: {} позиций", len(items))
+    _report_progress(progress_cb, 1, "Парсинг")
 
     # =========================================================================
     # 2. Нормализация
@@ -244,6 +276,7 @@ def generate_vor(
         raise
 
     logger.info("Нормализация завершена: {} позиций", len(items))
+    _report_progress(progress_cb, 2, "Нормализация")
 
     # =========================================================================
     # 3. Классификация
@@ -263,6 +296,7 @@ def generate_vor(
         classified,
         len(items) - classified,
     )
+    _report_progress(progress_cb, 3, "Классификация")
 
     # =========================================================================
     # 4. Группировка
@@ -276,6 +310,7 @@ def generate_vor(
 
     metrics["work_items_count"] = len(work_items)
     logger.info("Группировка завершена: {} WorkItem", len(work_items))
+    _report_progress(progress_cb, 4, "Группировка")
 
     # =========================================================================
     # 5. Генерация наименований
@@ -304,6 +339,7 @@ def generate_vor(
         generated_count,
         fallback_count,
     )
+    _report_progress(progress_cb, 5, "Наименования")
 
     # =========================================================================
     # 6. Валидация (ДО enricher — ПНР ещё не созданы)
@@ -312,6 +348,7 @@ def generate_vor(
     errors = validate(work_items, discipline)
     metrics["errors_count"] = len(errors)
     logger.info("Валидация завершена: {} ошибок", len(errors))
+    _report_progress(progress_cb, 6, "Валидация")
 
     # =========================================================================
     # 7. Обогащение (ПНР, комплексные)
@@ -325,6 +362,7 @@ def generate_vor(
 
     metrics["enriched_count"] = len(work_items)
     logger.info("Обогащение завершено: {} WorkItem", len(work_items))
+    _report_progress(progress_cb, 7, "Обогащение")
 
     # =========================================================================
     # 8. Сборка Excel
@@ -349,6 +387,7 @@ def generate_vor(
 
     metrics["traceability_rows"] = len(traceability_rows)
     logger.info("Excel-файл сохранён: {}", output_path)
+    _report_progress(progress_cb, 8, "Excel")
 
     # =========================================================================
     # Сохранение в БД
