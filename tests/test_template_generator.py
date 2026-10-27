@@ -221,10 +221,10 @@ class TestFallback:
 
 
 class TestHasInsulation:
-    """Тесты: has_insulation поглощён, в текст не выводится."""
+    """Тесты: has_insulation выводится в текст для труб."""
 
     def test_pipes_with_insulation(self):
-        """has_insulation=True (трубы) → без суффикса."""
+        """has_insulation=True (трубы) → «, с изоляцией»."""
         wi = _make_work_item(
             block="Трубопроводы",
             type_mark="Труба 20х1.5 ст",
@@ -234,7 +234,7 @@ class TestHasInsulation:
         )
         gen = TemplateGenerator(discipline="ВК")
         result = gen.generate(wi)
-        assert " с изоляцией" not in result
+        assert "с изоляцией" in result
         assert "Монтаж трубопровода" in result
 
     def test_non_pipes_with_insulation(self):
@@ -537,3 +537,23 @@ class TestAPI:
         result = gen.generate(wi)
         assert isinstance(result, str)
         assert len(result) > 0
+
+
+def test_has_insulation_in_name():
+    """has_insulation → «, с изоляцией» в наименовании трубы."""
+    gen = TemplateGenerator(discipline="ВК")
+    wi = _make_work_item(has_insulation=True)
+
+    name = gen.generate(wi)
+
+    assert "с изоляцией" in name
+
+
+def test_no_insulation_suffix_by_default():
+    """Без флага изоляции суффикса нет."""
+    gen = TemplateGenerator(discipline="ВК")
+    wi = _make_work_item(has_insulation=False)
+
+    name = gen.generate(wi)
+
+    assert "с изоляцией" not in name

@@ -40,7 +40,7 @@ templates:
   - id: pipes
     pattern: >-
       Монтаж трубопровода{% if material %} из {{ material_decl }}{% endif %}{% if dn %} ⌀{{ dn }}{% endif %},
-      с фасонными изделиями и креплениями
+      с фасонными изделиями{% if has_insulation %}, с изоляцией{% endif %} и креплениями
     conditions:
       block:
         - "Трубопроводы"
