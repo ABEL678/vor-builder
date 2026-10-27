@@ -191,9 +191,6 @@ async def _check_validation(spec_id: int | None) -> None:
         return
 
     generator_type = get_generator_type()
-    if generator_type == "hybrid":
-        ui.notify("Гибрид пока не реализован (этап 6)", type="warning")
-        return
 
     with Database() as db:
         spec = db.get_specification(spec_id)

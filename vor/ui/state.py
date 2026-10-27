@@ -164,11 +164,16 @@ def save_selected_vor(vor_id: int | None) -> None:
 def get_generator_type() -> str:
     """Восстановить тип генератора.
 
+    "hybrid" нормализуется в "template": HybridGenerator не реализован
+    (этап 6), и старое значение в storage иначе блокирует валидацию.
+
     Returns:
-        Тип генератора ("template" или "hybrid").
-        По умолчанию "template".
+        Тип генератора ("template"). По умолчанию "template".
     """
-    return _get(KEY_GENERATOR_TYPE, "template")
+    value = str(_get(KEY_GENERATOR_TYPE, "template"))
+    if value == "hybrid":
+        return "template"
+    return value
 
 
 def save_generator_type(generator_type: str) -> None:
