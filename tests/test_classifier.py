@@ -509,3 +509,51 @@ def test_patrubok_stays_pipes():
     result = classify_items([item], "ВК")
 
     assert result[0].block == "Трубопроводы"
+
+
+def _valve_item(row_id: int, name: str):
+    item = _make_item(row_id, name, name)
+    item.category = "Трубопроводная арматура"
+    return item
+
+
+def test_pipe_override_pe_xa():
+    """PE-Xa из «Соединительных деталей» → «Трубопроводы»."""
+    item = _valve_item(
+        1,
+        "Труба белая PE-Xa без покрытия из сшитого полиэтилена однослойная ⌀16",
+    )
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Трубопроводы"
+
+
+def test_pipe_override_vodorozetka():
+    """Водорозетка → «Трубопроводы» (поглощается)."""
+    item = _valve_item(1, "Водорозетка DN16x1/2''BP PR-Press")
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Трубопроводы"
+
+
+def test_pipe_override_rapid():
+    """Соединитель-хомут Rapid → «Трубопроводы»."""
+    item = _valve_item(
+        1,
+        "Соединитель-хомут с блокирующей затяжкой DN50 Rapid",
+    )
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Трубопроводы"
+
+
+def test_pipe_override_reduktor_npvh():
+    """Редуктор НПВХ → «Трубопроводы» (не путать с клапаном редукционным)."""
+    item = _valve_item(1, "Редуктор НПВХ 160/110")
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Трубопроводы"

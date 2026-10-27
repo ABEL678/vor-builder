@@ -820,3 +820,26 @@ def test_absorb_fittings_keeps_compensator():
 
     assert len(result) == 2
     assert [w.source_row_ids for w in result] == [[1], [2]]
+
+
+def test_absorb_fittings_absorbs_new_patterns():
+    """Водорозетка (новый паттерн) поглощается трубой."""
+    pipe = _pipe(1, "В1.1", 50)
+    vodorozetka = SpecItem(
+        row_id=2,
+        section="В1.1",
+        code="",
+        type_mark="PR-Press",
+        name="Водорозетка DN16x1/2''BP PR-Press",
+        unit="шт.",
+        quantity=10.0,
+        material=None,
+        diameter=16,
+        source_sheet="Лист 1",
+    )
+    vodorozetka.block = "Трубопроводы"
+
+    result = group_items([pipe, vodorozetka], "ВК")
+
+    assert len(result) == 1
+    assert result[0].source_row_ids == [1]

@@ -92,6 +92,21 @@ def _load_block_patterns(discipline: str) -> dict[str, dict]:
         ) from err
 
 
+_PIPE_OVERRIDE_PATTERNS = (
+    # Трубы (эталон: стр. 116-119, 1154-1156, 1279)
+    "труба белая",
+    "труба полипропиленовая",
+    # Фитинги/крепёж из «Соединительных деталей» (в эталоне отдельных
+    # строк нет — поглощаются монтажом труб).
+    "направляющая",
+    "водорозетка",
+    "соединитель-хомут",
+    "резиновый соединитель",
+    "редуктор нпвх",
+    "ревизия",
+)
+
+
 def _is_fitting_text(text: str) -> bool:
     """Проверить, что текст — фасонное изделие (не арматура).
 
@@ -150,6 +165,16 @@ def _match_block(item: SpecItem, blocks: dict) -> str | None:
         for pattern in info["patterns"]:
             if pattern.lower() in text:
                 return info["canonical"]
+
+    if any(pattern in text for pattern in _PIPE_OVERRIDE_PATTERNS):
+        # «Ревизия» — только из арматуры/соединительных деталей.
+        if "ревизия" in text and item.category not in (
+            "Трубопроводная арматура",
+            "Соединительные детали трубопроводов",
+        ):
+            pass
+        else:
+            return "Трубопроводы"
 
     if item.category:
         canonicals = {info["canonical"] for info in blocks.values()}
