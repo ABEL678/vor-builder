@@ -2,7 +2,7 @@
 
 Проверяют объединение SpecItem в WorkItem:
 - Группировка по ключу (block, section, type_mark, material, diameter, unit).
-- Коэффициент 7% для труб, без коэффициента для арматуры.
+- Коэффициент 7% для воздуховодов, без коэффициента для труб и арматуры.
 - Поглощение изоляции в трубы.
 - Окожушка не поглощается.
 - Сохранение порядка позиций.
@@ -327,22 +327,44 @@ def test_group_source_row_ids_contiguous():
 
 
 def test_group_quantity_sum(sample_pipe_items):
-    """Quantity суммируется (до коэффициента)."""
+    """Quantity суммируется (без коэффициента для труб)."""
     items = sample_pipe_items
     items[0].block = "Трубопроводы"
     items[1].block = "Трубопроводы"
     result = group_items(items, "ВК")
-    # 10 + 15 = 25 * 1.07 = 26.75
-    assert result[0].quantity == pytest.approx(26.75)
+    # 10 + 15 = 25 (трубы без 7%)
+    assert result[0].quantity == pytest.approx(25.0)
 
 
-def test_group_quantity_with_7_percent(sample_pipe_items):
-    """Трубы: quantity * 1.07."""
+def test_group_quantity_air_ducts_7_percent(sample_pipe_items):
+    """Воздуховоды: quantity * 1.07 (коэффициент сохранён)."""
     items = sample_pipe_items
-    items[0].block = "Трубопроводы"
-    items[1].block = "Трубопроводы"
+    items[0].block = "Воздуховоды"
+    items[1].block = "Воздуховоды"
     result = group_items(items, "ВК")
     assert result[0].quantity == pytest.approx(25.0 * QUANTITY_COEFF)
+
+
+def test_no_7_percent_for_pipes():
+    """Труба ⌀100: 9.7 → 9.7 (без 1.07; эталон — 9.7)."""
+    item = SpecItem(
+        row_id=1,
+        section="В1",
+        code="",
+        type_mark="Трубопровод",
+        name="Трубопровод из коррозионно-стойкой стали ⌀100",
+        unit="м.п.",
+        quantity=9.7,
+        material="коррозионно-стойкая сталь",
+        diameter=100,
+        source_sheet="Лист 1",
+    )
+    item.block = "Трубопроводы"
+
+    result = group_items([item], "ВК")
+
+    assert len(result) == 1
+    assert result[0].quantity == pytest.approx(9.7)
 
 
 def test_group_quantity_no_7_percent(sample_valve_items):
@@ -399,8 +421,8 @@ def test_group_absorb_insulation():
     assert len(result) == 1
     assert result[0].block == "Трубопроводы"
     assert result[0].has_insulation is True
-    # quantity труб не изменилась (10 * 1.07 = 10.7)
-    assert result[0].quantity == pytest.approx(10.7)
+    # quantity труб не изменилась (10, без 7%)
+    assert result[0].quantity == pytest.approx(10.0)
 
 
 def test_group_insulation_duct_cover():
@@ -495,8 +517,8 @@ def test_group_absorb_insulation_multiple_systems():
     assert {w.block for w in result} == {"Трубопроводы"}
     assert all(w.has_insulation is True for w in result)
     assert sorted(w.source_row_ids[0] for w in result) == [1, 3]
-    assert result[0].quantity == pytest.approx(10.7)
-    assert result[1].quantity == pytest.approx(10.7)
+    assert result[0].quantity == pytest.approx(10.0)
+    assert result[1].quantity == pytest.approx(10.0)
 
 
 def test_group_insulation_without_pipes():

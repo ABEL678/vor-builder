@@ -27,7 +27,7 @@ from vor.models import Discipline, SpecItem, WorkItem, WorkType
 QUANTITY_COEFF = 1.07
 
 # Блоки, к которым применяется коэффициент 7%
-_QUANTITY_COEFF_BLOCKS = ("Трубопроводы", "Воздуховоды")
+_QUANTITY_COEFF_BLOCKS = ("Воздуховоды",)
 
 # Маппинг блока на тип работ
 _BLOCK_TO_WORK_TYPE: dict[str, WorkType] = {
