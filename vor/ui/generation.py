@@ -391,7 +391,7 @@ def _refresh_spec_select(select: ui.select) -> None:
     # Восстановить selected_spec из state
     saved_spec = get_selected_spec()
     if saved_spec is not None and str(saved_spec) in options:
-        safe_set(select, saved_spec)
+        safe_set(select, str(saved_spec))
 
 
 async def _generate_vor(spec_id: int | None, generator_type: str) -> None:

@@ -24,6 +24,7 @@ from vor.ui.state import (
     get_selected_spec,
     save_generator_type,
     save_output_path,
+    save_selected_spec,
 )
 
 # ============================================
@@ -758,3 +759,17 @@ async def test_open_spec_switches_tab(user, monkeypatch):
     tabs = next(iter(user.find(kind=ui.tabs).elements))
     assert tabs.value == "gen"
     assert get_selected_spec() == 1
+
+
+async def test_open_spec_restores_select(user, monkeypatch):
+    """После reload select'ы «Генерация»/«Валидация» показывают выбранную СО."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    save_selected_spec(1)
+    await user.open("/")
+
+    assert _selects(user)[0].value == "1"
+    assert _selects(user)[1].value == "1"

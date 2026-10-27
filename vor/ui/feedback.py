@@ -182,7 +182,7 @@ def _refresh_vor_select(select: ui.select) -> None:
     # Восстановить selected_vor из state
     saved_vor = get_selected_vor()
     if saved_vor is not None and str(saved_vor) in select.options:
-        safe_set(select, saved_vor)
+        safe_set(select, str(saved_vor))
 
 
 def _refresh_feedback_table() -> None:
