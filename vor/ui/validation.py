@@ -45,10 +45,16 @@ def _on_spec_change(e) -> None:
 # КОЛОНКИ ТАБЛИЦЫ ОШИБОК ВАЛИДАЦИИ
 # ============================================
 
+SEVERITY_LABELS: dict[str, str] = {
+    "critical": "Критично",
+    "warning": "Предупреждение",
+    "info": "Инфо",
+}
+
 VALIDATION_COLUMNS: list[dict[str, Any]] = [
     {"name": "row", "label": "Строка", "field": "row"},
     {"name": "rule_id", "label": "Правило", "field": "rule_id", "sortable": True},
-    {"name": "severity", "label": "Severity", "field": "severity", "sortable": True},
+    {"name": "severity", "label": "Важность", "field": "severity", "sortable": True},
     {"name": "message", "label": "Сообщение", "field": "message"},
 ]
 
@@ -82,6 +88,34 @@ def _specs_to_select_options(specs: list[dict[str, Any]]) -> dict[str, str]:
     return options
 
 
+def _severity_value(severity: Any) -> str:
+    """Вернуть строковое значение severity (enum или str).
+
+    validator.py присваивает err.severity строку напрямую
+    (validate_assignment выключен), поэтому .value есть не всегда.
+
+    Args:
+        severity: Severity или str.
+
+    Returns:
+        "critical" | "warning" | "info".
+    """
+    return str(getattr(severity, "value", severity))
+
+
+def _severity_label(severity: Any) -> str:
+    """Русская подпись важности.
+
+    Args:
+        severity: Severity или str.
+
+    Returns:
+        «Критично» / «Предупреждение» / «Инфо».
+    """
+    value = _severity_value(severity)
+    return SEVERITY_LABELS.get(value, value)
+
+
 def _validation_errors_to_rows(errors: list) -> list[dict[str, Any]]:
     """Преобразовать ValidationError в строки таблицы.
 
@@ -100,7 +134,7 @@ def _validation_errors_to_rows(errors: list) -> list[dict[str, Any]]:
             {
                 "row": row_ids,
                 "rule_id": err.rule_id,
-                "severity": err.severity.value,
+                "severity": _severity_label(err.severity),
                 "message": err.message,
             }
         )
@@ -147,7 +181,9 @@ def create_validation_tab() -> None:
     _status_label = ui.label()
 
     # Таблица ошибок валидации
-    _error_table = ui.table(columns=VALIDATION_COLUMNS, rows=[])
+    _error_table = ui.table(columns=VALIDATION_COLUMNS, rows=[]).props(
+        'no-data-label="Нет данных"'
+    )
 
     # Загрузить опции при инициализации
     _refresh_spec_select(spec_select)
@@ -242,13 +278,17 @@ async def _check_validation(spec_id: int | None) -> None:
     # Уведомление с итогом
     if result.validation_errors:
         critical = sum(
-            1 for e in result.validation_errors if e.severity.value == "critical"
+            1
+            for e in result.validation_errors
+            if _severity_value(e.severity) == "critical"
         )
         warnings = sum(
-            1 for e in result.validation_errors if e.severity.value == "warning"
+            1
+            for e in result.validation_errors
+            if _severity_value(e.severity) == "warning"
         )
         ui.notify(
-            f"Валидация: {critical} critical, {warnings} warning",
+            f"Валидация: {critical} критичных, {warnings} предупреждений",
             type="warning" if critical else "info",
         )
     else:

@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 from nicegui import ui
 
 from vor.db import Database
-from vor.models import Discipline, WorkItem
+from vor.models import Discipline, ValidationError, WorkItem
 from vor.pipeline import PipelineResult
 from vor.pipeline import generate_vor as real_generate_vor
 from vor.ui import feedback, generation, specs, validation
@@ -110,11 +110,12 @@ class _FakeDB:
 def _fake_result(
     tmp_path: Path,
     work_items: list[WorkItem] | None = None,
+    errors: list[ValidationError] | None = None,
 ) -> PipelineResult:
     """PipelineResult без реального парсинга и сборки Excel."""
     return PipelineResult(
         work_items=work_items or [],
-        validation_errors=[],
+        validation_errors=errors or [],
         output_path=tmp_path / "ВОР.xlsx",
         spec_id=None,
         vor_id=None,
@@ -143,6 +144,18 @@ def _fake_work_items() -> list[WorkItem]:
             quantity=5.0,
         ),
     ]
+
+
+def _make_str_severity_error() -> ValidationError:
+    """ValidationError с severity-str — как после validator.py:348."""
+    err = ValidationError(
+        rule_id="GEN-003",
+        severity="warning",
+        message="В наименовании не указан материал",
+        work_name="Монтаж трубы",
+    )
+    err.severity = "warning"  # validate_assignment выключен
+    return err
 
 
 def _selects(user) -> list[ui.select]:
@@ -728,6 +741,40 @@ async def test_validation_clears_table(user, monkeypatch):
     await user.should_see("Ошибка: boom")
     assert validation._error_table is not None
     assert validation._error_table.rows == []
+
+
+def test_validation_errors_to_rows_str_severity():
+    """severity-str (validator.py:348) не ломает преобразование строк."""
+    rows = validation._validation_errors_to_rows([_make_str_severity_error()])
+    assert rows[0]["severity"] == "Предупреждение"
+    assert rows[0]["rule_id"] == "GEN-003"
+
+
+async def test_validation_tab_renders_str_severity(user, tmp_path, monkeypatch):
+    """Таблица валидации заполняется даже при severity-str."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        validation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(tmp_path, errors=[_make_str_severity_error()]),
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[1]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Проверить").click()
+
+    await user.should_see("Валидация: 0 критичных, 1 предупреждений")
+    assert validation._error_table is not None
+    assert validation._error_table.rows[0]["severity"] == "Предупреждение"
+    assert (
+        validation._error_table.rows[0]["message"]
+        == "В наименовании не указан материал"
+    )
 
 
 async def test_feedback_filters_by_spec(user, monkeypatch):
