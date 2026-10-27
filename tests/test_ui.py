@@ -26,7 +26,6 @@ from vor.ui.state import (
     get_output_path,
     get_selected_spec,
     save_generator_type,
-    save_last_vor_id,
     save_output_path,
     save_selected_spec,
 )
@@ -82,6 +81,39 @@ class _FakeDB:
         self.delete_specification_cascade = MagicMock(return_value=True)
         self.save_specification = MagicMock(return_value=1)
         self.save_spec_items = MagicMock(return_value=2)
+        self.save_vor_items = MagicMock(return_value=2)
+        self.update_vor_document = MagicMock(return_value=True)
+        self.delete_vor_cascade = MagicMock(return_value=True)
+        self._vor_items: list[dict] = [
+            {
+                "system": "В1",
+                "block": "Трубопроводы",
+                "work_type": "Монтаж",
+                "work_name": "Монтаж трубы DN50",
+                "unit": "м",
+                "quantity": 10.0,
+                "source_row_ids": [1],
+                "type_mark": "Труба стальная DN50",
+                "material": None,
+                "diameter": 50,
+                "is_pnr": False,
+                "is_complex": False,
+            },
+            {
+                "system": "В1",
+                "block": "Арматура и КИП",
+                "work_type": "Установка",
+                "work_name": "Установка крана DN50",
+                "unit": "шт.",
+                "quantity": 2.0,
+                "source_row_ids": [2],
+                "type_mark": "Кран шаровой DN50",
+                "material": None,
+                "diameter": 50,
+                "is_pnr": False,
+                "is_complex": False,
+            },
+        ]
         self._spec_items: list[dict] = [
             {
                 "idx": 0,
@@ -131,6 +163,9 @@ class _FakeDB:
     def get_spec_items(self, spec_id) -> list[dict]:
         return [dict(item) for item in self._spec_items]
 
+    def get_vor_items(self, vor_id) -> list[dict]:
+        return [dict(item) for item in self._vor_items]
+
     def list_vor_documents(self) -> list[dict]:
         return [dict(_VOR), dict(_VOR_OTHER), dict(_VOR_NEW)]
 
@@ -138,11 +173,13 @@ class _FakeDB:
         if str(vor_id) == "37":
             return {
                 "id": 37,
+                "spec_id": 1,
                 "output_file": "",
                 "metrics": {"work_items_count": 2, "errors_count": 1},
             }
         return {
             "id": int(vor_id),
+            "spec_id": 1,
             "output_file": "",
             "metrics": {"work_items_count": 0, "errors_count": 0},
         }
@@ -674,7 +711,9 @@ async def test_delete_spec_with_vor_disabled(user, monkeypatch):
     user.find(kind=ui.button, content="Удалить СО").trigger("click", 1)
 
     await user.should_see("Связанных ВОР: 2")
-    yes_button = next(iter(user.find(kind=ui.button, content="Да").elements))
+    yes_button = next(
+        b for b in user.find(kind=ui.button, content="Да").elements if b.text == "Да"
+    )
     assert yes_button.enabled is False
     cascade = next(
         iter(user.find(kind=ui.button, content="Удалить вместе с ВОР").elements)
@@ -1087,11 +1126,6 @@ async def test_generation_progress_bar_integration(user, tmp_path, monkeypatch):
 async def test_generation_restores_grid_after_reload(user, tmp_path, monkeypatch):
     """После reload grid и «Пересобрать» восстанавливаются из state."""
     fake_db = _FakeDB()
-    fake_db.get_vor = lambda vor_id: {
-        "id": int(vor_id),
-        "output_file": str(tmp_path / "ВОР.xlsx"),
-        "metrics": {"work_items_count": 2, "errors_count": 0},
-    }
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
     monkeypatch.setattr(
         generation,
@@ -1282,17 +1316,17 @@ async def test_header_table_bigger(user, monkeypatch):
 
 
 async def test_show_button_notify_old_vor(user, monkeypatch):
-    """«Показать» для старой ВОР — предупреждение, грид очищается."""
+    """«Показать» без vor_items — предупреждение, грид очищается."""
     fake_db = _FakeDB()
+    fake_db.get_vor_items = lambda vor_id: []
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
     clear()
 
     await user.open("/")
-    save_last_vor_id(37)
 
     user.find(kind=ui.button, content="Показать").trigger("click", 1)
 
-    await user.should_see("(ID=37)")
+    await user.should_see("не найдены")
     grid = next(iter(user.find(kind=ui.aggrid).elements))
     assert grid.options["rowData"] == []
 
@@ -1468,3 +1502,87 @@ async def test_progress_bar_under_button(user, monkeypatch):
     header = _header_table(user)
 
     assert button.id < bar.id < header.id
+
+
+async def test_load_vor_positions_from_db(user, monkeypatch):
+    """«Показать» загружает позиции из vor_items (не из state)."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Показать").trigger("click", 37)
+
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
+    assert len(grid.options["rowData"]) == 2
+    assert grid.options["rowData"][0]["work_name"] == "Монтаж трубы DN50"
+
+
+async def test_delete_vor_button(user, monkeypatch):
+    """«Удалить ВОР» → подтверждение → delete_vor_cascade."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Удалить ВОР").trigger("click", 37)
+
+    await user.should_see("Удалить ВОР ID=37?")
+    user.find(kind=ui.button, content="Да, удалить").click()
+
+    await user.should_see("ВОР ID=37 удалена")
+    fake_db.delete_vor_cascade.assert_called_once_with(37)
+
+
+async def test_rebuild_updates_db(user, tmp_path, monkeypatch):
+    """«Пересобрать XLSX» обновляет vor_items и метрики в БД."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items(), vor_id=37),
+    )
+    fake_build = MagicMock(return_value=(tmp_path / "ВОР.xlsx", []))
+    monkeypatch.setattr(generation, "build_vor", fake_build)
+    (tmp_path / "ВОР.xlsx").write_bytes(b"x")
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[1]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+    await user.should_see("Готово: 2 позиций")
+
+    user.find(kind=ui.button, content="Пересобрать XLSX").click()
+    await user.should_see("XLSX пересобран")
+
+    fake_db.save_vor_items.assert_called_once_with(37, generation._work_items)
+    fake_db.update_vor_document.assert_called_once_with(37, positions=2)
+
+
+async def test_download_any_vor(user, tmp_path, monkeypatch):
+    """«Скачать XLSX» берёт файл выбранной ВОР, а не state.output_path."""
+    out_file = tmp_path / "ВОР-old.xlsx"
+    out_file.write_bytes(b"x")
+    fake_db = _FakeDB()
+    fake_db.get_vor = lambda vor_id: {
+        "id": int(vor_id),
+        "spec_id": 1,
+        "output_file": str(out_file),
+        "metrics": {"work_items_count": 2, "errors_count": 0},
+    }
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Показать").trigger("click", 37)
+
+    assert generation._selected_output_path() == out_file
+
+    fake_download = MagicMock()
+    with patch.object(generation.ui, "download", fake_download):
+        generation._on_download()
+    fake_download.assert_called_once()

@@ -12,6 +12,7 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
+from loguru import logger
 from nicegui import ui
 
 from vor.config import PROJECT_ROOT, settings
@@ -143,6 +144,9 @@ _all_rows: list[dict[str, Any]] | None = None
 _last_spec: dict[str, Any] | None = None
 _last_errors: list[Any] = []
 _dirty: bool = False
+_selected_vor_id: int | None = None
+_delete_vor_dialog: ui.dialog | None = None
+_delete_vor_label: ui.label | None = None
 
 
 # ============================================
@@ -212,59 +216,100 @@ def _refresh_vor_list(selected_id: Any = None) -> None:
 
 
 def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
-    """Загрузить позиции ВОР в AG Grid.
-
-    Полные позиции доступны только для последней генерации (state);
-    для остальных ВОР в БД хранится только трассировка.
+    """Загрузить позиции ВОР в AG Grid (из vor_items, fallback state).
 
     Args:
         vor_id: ID ВОР.
         notify_missing: Показывать уведомление, если позиций нет.
     """
-    global _work_items, _last_errors, _all_rows
+    global _work_items, _last_errors, _all_rows, _selected_vor_id
 
     if _aggrid is None or vor_id in (None, ""):
         return
 
     with Database() as db:
         vor = db.get_vor(int(vor_id))
+        db_rows = db.get_vor_items(int(vor_id))
+        spec_id = (vor or {}).get("spec_id")
+        spec = db.get_specification(spec_id) if spec_id else None
 
     if vor is None:
         return
 
-    last_vor_id = get_last_vor_id()
-    if last_vor_id is None or int(vor_id) != last_vor_id:
-        _work_items = None
-        _last_errors = []
-        _all_rows = []
-        _aggrid.options["rowData"] = []
-        _aggrid.update()
-        _set_count(0, 0)
-        _update_system_options()
-        if _rebuild_button is not None:
-            _rebuild_button.enabled = False
-        if notify_missing:
-            ui.notify(
-                "Позиции хранятся только для последней генерации "
-                f"(ID={last_vor_id})",
-                type="warning",
-            )
-        return
+    discipline = (spec or {}).get("discipline", "ВК")
+    items: list[WorkItem] = []
+    for row in db_rows:
+        data = {
+            key: value
+            for key, value in row.items()
+            if key not in {"id", "vor_id", "idx"}
+        }
+        data["discipline"] = discipline
+        try:
+            items.append(WorkItem.model_validate(data))
+        except Exception as exc:
+            logger.warning("vor_items: пропущена строка: {}", exc)
 
-    saved = get_work_items()
-    _work_items = [WorkItem.model_validate(item) for item in saved] if saved else None
+    if not items and get_last_vor_id() == int(vor_id):
+        saved = get_work_items()
+        if saved:
+            items = [WorkItem.model_validate(item) for item in saved]
+
+    _work_items = items or None
     _last_errors = []
-
     _all_rows = _work_items_to_rows(_work_items or [])
     _aggrid.options["rowData"] = list(_all_rows)
     _aggrid.update()
     _set_count(len(_all_rows), len(_all_rows))
     _update_system_options()
 
+    _selected_vor_id = int(vor_id)
+    if _download_button is not None:
+        _download_button.enabled = bool(vor.get("output_file"))
+    is_last = get_last_vor_id() == int(vor_id)
     if _rebuild_button is not None:
-        _rebuild_button.enabled = bool(_work_items)
+        _rebuild_button.enabled = bool(_work_items) and is_last
     if not _work_items and notify_missing:
-        ui.notify(f"Позиции для ВОР ID={vor_id} недоступны", type="warning")
+        ui.notify(f"Позиции для ВОР ID={vor_id} не найдены", type="warning")
+
+
+async def _confirm_delete_vor(
+    vor_id: int,
+    dialog: ui.dialog,
+    label: ui.label,
+) -> None:
+    """Удалить ВОР с позициями, трассировкой и замечаниями.
+
+    Args:
+        vor_id: ID ВОР.
+        dialog: Диалог подтверждения.
+        label: Текст вопроса в диалоге.
+    """
+    global _work_items, _all_rows, _selected_vor_id
+
+    label.set_text(f"Удалить ВОР ID={vor_id}?")
+    dialog.open()
+    if not await dialog:
+        return
+
+    with Database() as db:
+        db.delete_vor_cascade(int(vor_id))
+
+    _work_items = None
+    _all_rows = []
+    _selected_vor_id = None
+    if _aggrid is not None:
+        _aggrid.options["rowData"] = []
+        _aggrid.update()
+    _set_count(0, 0)
+    _update_system_options()
+    if _rebuild_button is not None:
+        _rebuild_button.enabled = False
+    if _download_button is not None:
+        _download_button.enabled = False
+
+    _refresh_vor_list()
+    ui.notify(f"ВОР ID={vor_id} удалена", type="info")
 
 
 def _on_system_filter(e) -> None:
@@ -379,9 +424,23 @@ def _resolve_output_path() -> Path | None:
     return path if path.is_file() else None
 
 
+def _selected_output_path() -> Path | None:
+    """Путь к xlsx выбранной ВОР (или последней генерации)."""
+    if _selected_vor_id is not None:
+        with Database() as db:
+            vor = db.get_vor(_selected_vor_id)
+        if vor and vor.get("output_file"):
+            path = Path(str(vor["output_file"]))
+            if not path.is_absolute():
+                path = PROJECT_ROOT / path
+            if path.is_file():
+                return path
+    return _resolve_output_path()
+
+
 def _on_download() -> None:
-    """Скачать сгенерированный xlsx через браузер."""
-    path = _resolve_output_path()
+    """Скачать xlsx выбранной ВОР через браузер."""
+    path = _selected_output_path()
     if path is None:
         ui.notify("Сначала сгенерируйте ВОР", type="warning")
         return
@@ -508,6 +567,14 @@ async def _rebuild_xlsx() -> None:
 
     save_output_path(path)
     save_work_items(_work_items)
+
+    vor_id = get_last_vor_id()
+    if vor_id is not None:
+        with Database() as db:
+            db.save_vor_items(vor_id, _work_items)
+            db.update_vor_document(vor_id, positions=len(_work_items))
+        _refresh_vor_list(vor_id)
+
     ui.notify("XLSX пересобран", type="positive")
 
 
@@ -530,6 +597,7 @@ def create_generation_tab() -> None:
     global _progress_bar, _progress_label, _generate_button
     global _spec_select, _work_items
     global _header_table, _system_select, _last_spec
+    global _delete_vor_dialog, _delete_vor_label
     # Заголовок
     ui.label("Генерация ВОР").classes("text-h5 mt-4")
 
@@ -587,6 +655,25 @@ def create_generation_tab() -> None:
             js_handler="() => emit(props.row.id)",
             handler=lambda e: _load_vor_positions(int(e.args)),
         )
+        ui.button("Удалить ВОР", color="negative").props("flat dense").on(
+            "click",
+            js_handler="() => emit(props.row.id)",
+            handler=lambda e: _confirm_delete_vor(
+                int(e.args), delete_vor_dialog, delete_vor_label
+            ),
+        )
+
+    with ui.dialog() as delete_vor_dialog, ui.card():
+        delete_vor_label = ui.label()
+        with ui.row():
+            ui.button(
+                "Да, удалить",
+                color="negative",
+                on_click=lambda: delete_vor_dialog.submit(True),
+            )
+            ui.button("Отмена", on_click=lambda: delete_vor_dialog.submit(False))
+    _delete_vor_dialog = delete_vor_dialog
+    _delete_vor_label = delete_vor_label
 
     # Статус
     _status_label = ui.label()
