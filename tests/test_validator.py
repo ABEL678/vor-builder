@@ -403,6 +403,40 @@ def test_order_preserved_pass(work_items_ordered):
     assert errors == []
 
 
+def test_order_preserved_after_fix():
+    """Непрерывные отрезки [1,2] и [3,4] → 0 ошибок ORD-001."""
+    items = [
+        WorkItem(
+            source_row_ids=[1, 2],
+            discipline="ВК",
+            block="Трубопроводы",
+            system="В1.2",
+            work_name="Монтаж трубы",
+            unit="м.п.",
+            quantity=10.0,
+            work_type=WorkType.MONTAGE,
+            type_mark="труба",
+            material="сталь",
+            diameter=50,
+        ),
+        WorkItem(
+            source_row_ids=[3, 4],
+            discipline="ВК",
+            block="Трубопроводы",
+            system="В1.2",
+            work_name="Монтаж трубы",
+            unit="м.п.",
+            quantity=10.0,
+            work_type=WorkType.MONTAGE,
+            type_mark="труба",
+            material="сталь",
+            diameter=100,
+        ),
+    ]
+    errors = _CHECKS_LIST["order_preserved"](items, {})
+    assert errors == []
+
+
 def test_order_preserved_fail_reversed():
     """Порядок нарушен (обратный) — ошибка."""
     items = [

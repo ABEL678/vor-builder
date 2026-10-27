@@ -1,7 +1,9 @@
 """Группировщик позиций спецификации.
 
 Объединяет SpecItem в WorkItem (позиции ВОР) по ключу:
-(block, section, type_mark.lower(), material, diameter, unit).
+(block, section, type_mark.lower(), material, diameter, unit, name.lower()).
+Группируются только подряд идущие позиции — так source_row_ids
+каждой WorkItem остаётся непрерывным (порядок как в СО).
 
 Применяет коэффициент запаса 7% только для труб и воздуховодов.
 Поглощает изоляцию в трубы (замечание №3 заказчика).
@@ -44,7 +46,9 @@ _DUCT_COVER_PATTERNS = ("окожуш", "кожух")
 def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
     """Группировать SpecItem в WorkItem.
 
-    Группирует по (block, section, type_mark.lower(), material, diameter, unit).
+    Группирует только подряд идущие позиции с ключом
+    (block, section, type_mark.lower(), material, diameter, unit,
+    name.lower()). При смене ключа начинается новая группа.
     Применяет коэффициент 7% только для труб/воздуховодов.
     Поглощает изоляцию в трубы (замечание №3 заказчика).
 
@@ -64,11 +68,26 @@ def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
 
     logger.info("Группировка: {} позиций, дисциплина={}", len(items), discipline)
 
-    # 1. Группировка по ключу
-    groups: dict[tuple, list[SpecItem]] = defaultdict(list)
+    # 1. Группировка: только подряд идущие items с одинаковым ключом.
+    #    При смене ключа — новая группа, даже если ключ уже встречался:
+    #    source_row_ids каждой группы остаётся непрерывным отрезком,
+    #    поэтому ORD-001 проходит по построению (замечание №1).
+    groups: dict[tuple, list[SpecItem]] = {}
+    segment_counts: dict[tuple, int] = defaultdict(int)
+    current_base: tuple | None = None
+    current_key: tuple | None = None
+
     for item in items:
-        key = _group_key(item)
-        groups[key].append(item)
+        base = _group_key(item)
+        if current_base is not None and base == current_base:
+            groups[current_key].append(item)
+            continue
+
+        segment = segment_counts[base]
+        segment_counts[base] += 1
+        current_base = base
+        current_key = base + (segment,)
+        groups[current_key] = [item]
 
     logger.info("Сгруппировано в {} групп", len(groups))
 
@@ -106,7 +125,8 @@ def _group_key(item: SpecItem) -> tuple:
         item: SpecItem.
 
     Returns:
-        Кортеж (block, section, type_mark_lower, material, diameter, unit).
+        Кортеж (block, section, type_mark_lower, material,
+        diameter, unit, name_lower).
     """
     return (
         item.block or "",
@@ -115,6 +135,7 @@ def _group_key(item: SpecItem) -> tuple:
         item.material,
         item.diameter,
         item.unit,
+        (item.name or "").strip().lower(),
     )
 
 

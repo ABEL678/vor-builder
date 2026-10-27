@@ -248,6 +248,79 @@ def test_group_case_insensitive():
     assert len(result) == 1
 
 
+def _fitting(row_id: int, name: str, block: str = "Оборудование") -> SpecItem:
+    """Позиция с общим type_mark, но своим наименованием."""
+    item = SpecItem(
+        row_id=row_id,
+        section="В1",
+        code="",
+        type_mark="ГОСТ 17375-2001*",
+        name=name,
+        unit="шт.",
+        quantity=2.0,
+        material="углеродистая сталь",
+        diameter=250,
+        source_sheet="Лист 1",
+    )
+    item.block = block
+    return item
+
+
+def test_group_key_includes_name():
+    """Разные name при одинаковом ключе → 2 WorkItem (отводы 15°/90°)."""
+    items = [
+        _fitting(1, "Отвод 15° стальной крутоизогнутый бесшовный Ду 250"),
+        _fitting(2, "Отвод 90° стальной крутоизогнутый бесшовный Ду 250"),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 2
+    assert [w.source_row_ids for w in result] == [[1], [2]]
+
+
+def test_group_continuous_only():
+    """[A, A, B, A] → 3 группы: A[1,2], B[3], A[4] (не A[1,2,4])."""
+    a1 = _fitting(1, "Отвод 15° Ду 250")
+    a2 = _fitting(2, "Отвод 15° Ду 250")
+    b = SpecItem(
+        row_id=3,
+        section="В1",
+        code="",
+        type_mark="ГОСТ 17376-2001*",
+        name="Тройник стальной Ду=250 мм",
+        unit="шт.",
+        quantity=4.0,
+        material="углеродистая сталь",
+        diameter=250,
+        source_sheet="Лист 1",
+    )
+    b.block = "Оборудование"
+    a3 = _fitting(4, "Отвод 15° Ду 250")
+
+    result = group_items([a1, a2, b, a3], "ВК")
+
+    assert len(result) == 3
+    assert [w.source_row_ids for w in result] == [[1, 2], [3], [4]]
+
+
+def test_group_source_row_ids_contiguous():
+    """source_row_ids каждой WorkItem — непрерывный отрезок."""
+    items = [
+        _fitting(1, "Отвод 15° Ду 250"),
+        _fitting(2, "Отвод 15° Ду 250"),
+        _fitting(3, "Отвод 90° Ду 250"),
+        _fitting(4, "Отвод 15° Ду 250"),
+        _fitting(5, "Отвод 90° Ду 250"),
+    ]
+
+    result = group_items(items, "ВК")
+
+    for work_item in result:
+        ids = work_item.source_row_ids
+        assert ids == list(range(ids[0], ids[0] + len(ids)))
+
+
 # ========================
 # КОЛИЧЕСТВО
 # ========================
