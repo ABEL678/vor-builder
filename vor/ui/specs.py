@@ -5,14 +5,22 @@
 Этап: 2.2
 """
 
+import asyncio
+import hashlib
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
-from nicegui import ui
+from nicegui import app, ui
 
+from vor.config import PROJECT_ROOT
 from vor.db import Database
+from vor.spec_parser import parse_spec, parse_spec_meta
 from vor.ui.state import save_selected_spec
+
+# Каталог для загруженных через UI файлов СО
+UPLOAD_DIR = PROJECT_ROOT / "data" / "input"
 
 # ============================================
 # КОЛОНКИ ТАБЛИЦЫ
@@ -64,13 +72,16 @@ def _specs_to_rows(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     rows: list[dict[str, Any]] = []
     for spec in specs:
-        # Извлекаем количество позиций из parsed_data
+        # Количество позиций: pipeline пишет {"count": N}
         position_count = 0
         parsed = spec.get("parsed_data")
         if isinstance(parsed, dict):
-            items = parsed.get("items", [])
-            if isinstance(items, list):
-                position_count = len(items)
+            if "count" in parsed:
+                position_count = int(parsed.get("count") or 0)
+            else:
+                items = parsed.get("items", [])
+                if isinstance(items, list):
+                    position_count = len(items)
 
         rows.append(
             {
@@ -88,17 +99,25 @@ def _specs_to_rows(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 # ============================================
+# МОДУЛЬНЫЕ ПЕРЕМЕННЫЕ
+# ============================================
+
+_specs_table: ui.table | None = None
+
+
+# ============================================
 # ДЕЙСТВИЯ
 # ============================================
 
 
 def _open_spec(spec_id: int) -> None:
-    """Выбрать спецификацию для работы и перезагрузить страницу.
+    """Выбрать спецификацию и открыть вкладку «Генерация ВОР».
 
     Args:
         spec_id: ID спецификации.
     """
     save_selected_spec(spec_id)
+    app.storage.user["next_tab"] = "gen"
     ui.navigate.reload()
 
 
@@ -107,16 +126,25 @@ async def _confirm_delete(
     table: ui.table,
     dialog: ui.dialog,
     label: ui.label,
+    yes_button: ui.button,
 ) -> None:
     """Удалить спецификацию после подтверждения.
+
+    Если у СО есть связанные ВОР, удаление невозможно (FK без каскада):
+    показываем их количество и блокируем кнопку «Да».
 
     Args:
         spec_id: ID спецификации.
         table: Таблица спецификаций для обновления.
         dialog: Диалог подтверждения (создан один раз при построении вкладки).
         label: Текст вопроса в диалоге.
+        yes_button: Кнопка «Да» (блокируется при связанных ВОР).
     """
-    label.set_text(f"Удалить СО ID={spec_id}?")
+    with Database() as db:
+        vors = [v for v in db.list_vor_documents() if v["spec_id"] == spec_id]
+
+    label.set_text(f"Удалить СО ID={spec_id}? Связанных ВОР: {len(vors)}")
+    yes_button.enabled = not vors
     dialog.open()
     if not await dialog:
         return
@@ -132,6 +160,54 @@ async def _confirm_delete(
     ui.notify(f"СО ID={spec_id} удалена", type="info")
 
 
+async def _on_upload_file(e) -> None:
+    """Загрузить xlsx-файл СО, распарсить и сохранить в БД.
+
+    Args:
+        e: Событие ui.upload (e.file — UploadFile с name/save()).
+    """
+    upload = e.file
+    suffix = Path(upload.name).suffix.lower()
+    if suffix not in {".xlsx", ".xlsm"}:
+        ui.notify("Поддерживаются только .xlsx/.xlsm", type="warning")
+        return
+
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    dest = UPLOAD_DIR / upload.name
+    await upload.save(dest)
+
+    try:
+        items = await asyncio.to_thread(parse_spec, dest)
+        meta = await asyncio.to_thread(parse_spec_meta, dest)
+    except Exception as exc:
+        ui.notify(f"Ошибка разбора СО: {exc}", type="negative")
+        return
+
+    discipline = app.storage.user.get("selected_discipline", "ВК")
+    spec_code = meta.get("spec_code") or dest.stem
+    revision = meta.get("revision") or "РЕВ. 00"
+    try:
+        revision_date = date.fromisoformat(meta.get("date") or "")
+    except ValueError:
+        revision_date = date.today()
+
+    source_hash = hashlib.sha256(dest.read_bytes()).hexdigest()
+    with Database() as db:
+        db.save_specification(
+            spec_code=spec_code,
+            revision=revision,
+            revision_date=revision_date,
+            discipline=discipline,
+            source_file=str(dest),
+            source_hash=source_hash,
+            parsed_data={"count": len(items)},
+        )
+
+    if _specs_table is not None:
+        _refresh_specs(_specs_table)
+    ui.notify(f"Загружено: {len(items)} позиций", type="positive")
+
+
 # ============================================
 # ПУБЛИЧНЫЙ ИНТЕРФЕЙС
 # ============================================
@@ -144,21 +220,24 @@ def create_specs_tab() -> None:
     и кнопки действий в строках («Открыть СО», «Удалить СО»)
     внутри текущего ui.tab_panel.
 
-    «Открыть СО» сохраняет выбор в state (selected_spec) и
-    перезагружает страницу, чтобы select на вкладке «Генерация ВОР»
-    подхватил значение. «Удалить СО» спрашивает подтверждение.
+    «Открыть СО» сохраняет выбор в state (selected_spec), ставит
+    next_tab="gen" и перезагружает страницу — открывается «Генерация ВОР».
+    «Удалить СО» спрашивает подтверждение и блокируется, если у СО
+    есть связанные ВОР.
 
-    Кнопки «Загрузить из SharePoint» и «Загрузить из файла» —
-    placeholder (реализация в этапе 3).
+    «Загрузить из файла» — ui.upload (.xlsx/.xlsm). «Загрузить из
+    SharePoint» — disabled до этапа 3.
     """
     # Таблица (глобальная переменная для обновления)
+    global _specs_table
     table: ui.table = ui.table(columns=[], rows=[])
+    _specs_table = table
 
     # Диалог подтверждения (один раз, вне слота таблицы)
     with ui.dialog() as dialog, ui.card():
         label = ui.label()
         with ui.row():
-            ui.button("Да", on_click=lambda: dialog.submit(True))
+            yes_button = ui.button("Да", on_click=lambda: dialog.submit(True))
             ui.button("Отмена", on_click=lambda: dialog.submit(False))
 
     # Кнопки действий в строках таблицы (id строки приходит из JS)
@@ -171,7 +250,9 @@ def create_specs_tab() -> None:
         ui.button("Удалить СО", color="negative").props("flat dense").on(
             "click",
             js_handler="() => emit(props.row.id)",
-            handler=lambda e: _confirm_delete(int(e.args), table, dialog, label),
+            handler=lambda e: _confirm_delete(
+                int(e.args), table, dialog, label, yes_button
+            ),
         )
 
     # Заголовок
@@ -179,25 +260,27 @@ def create_specs_tab() -> None:
 
     # Панель кнопок
     with ui.row():
-        ui.button("Обновить", on_click=lambda: _refresh_specs(table))
-        ui.button(
-            "Загрузить из SharePoint",
-            on_click=lambda: ui.notify("Не реализовано в 2.2"),
+        ui.button("Обновить", on_click=lambda: _refresh_specs(table, notify=True))
+        ui.button("Загрузить из SharePoint").props("disable").tooltip(
+            "Нужны креды (этап 3)"
         )
-        ui.button(
-            "Загрузить из файла",
-            on_click=lambda: ui.notify("Не реализовано в 2.2"),
-        )
+        ui.upload(
+            label="Загрузить из файла",
+            on_upload=_on_upload_file,
+            auto_upload=True,
+            max_file_size=50_000_000,
+        ).props("accept=.xlsx,.xlsm")
 
     # Загрузить данные
     _refresh_specs(table)
 
 
-def _refresh_specs(table: ui.table) -> None:
+def _refresh_specs(table: ui.table, *, notify: bool = False) -> None:
     """Обновить таблицу спецификаций из БД.
 
     Args:
         table: Элемент ui.table для обновления.
+        notify: Показать уведомление о количестве СО.
     """
     with Database() as db:
         specs = db.list_specifications()
@@ -206,3 +289,6 @@ def _refresh_specs(table: ui.table) -> None:
     table.columns = TABLE_COLUMNS
     table.rows = rows
     table.update()
+
+    if notify:
+        ui.notify(f"Обновлено: {len(rows)} СО", type="info")

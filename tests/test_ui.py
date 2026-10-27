@@ -41,6 +41,7 @@ _SPEC = {
 
 _VOR = {
     "id": 1,
+    "spec_id": 1,
     "spec_code": "СО-1",
     "revision": "РЕВ. 00",
     "created_at": "2026-10-27T10:00:00",
@@ -55,6 +56,7 @@ class _FakeDB:
         self.mark_feedback_fixed = MagicMock()
         self.delete_feedback = MagicMock()
         self.delete_specification = MagicMock(return_value=True)
+        self.save_specification = MagicMock(return_value=1)
         self._feedbacks: list[dict] = [
             {
                 "id": 5,
@@ -418,13 +420,13 @@ async def test_specs_tab_delete_dialog(user, monkeypatch):
     clear()
 
     await user.open("/")
-    user.find(kind=ui.button, content="Удалить СО").trigger("click", 1)
+    user.find(kind=ui.button, content="Удалить СО").trigger("click", 2)
 
-    await user.should_see("Удалить СО ID=1?")
+    await user.should_see("Удалить СО ID=2?")
     user.find(kind=ui.button, content="Да").click()
 
-    await user.should_see("СО ID=1 удалена")
-    fake_db.delete_specification.assert_called_once_with(1)
+    await user.should_see("СО ID=2 удалена")
+    fake_db.delete_specification.assert_called_once_with(2)
 
 
 async def test_feedback_tab_mark_fixed(user, monkeypatch):
@@ -580,3 +582,67 @@ async def test_generation_cell_edit_rejects_negative_quantity(
     await user.should_see("Количество ≥ 0")
     assert generation._work_items is not None
     assert generation._work_items[0].quantity == 10.0
+
+
+async def test_delete_spec_with_vor_disabled(user, monkeypatch):
+    """Связанные ВОР блокируют удаление СО."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Удалить СО").trigger("click", 1)
+
+    await user.should_see("Связанных ВОР: 1")
+    yes_button = next(iter(user.find(kind=ui.button, content="Да").elements))
+    assert yes_button.enabled is False
+
+
+async def test_refresh_specs_notify(user, monkeypatch):
+    """«Обновить» перечитывает БД и показывает количество СО."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Обновить").click()
+
+    await user.should_see("Обновлено: 1 СО")
+
+
+async def test_upload_file(user, tmp_path, monkeypatch):
+    """ui.upload → parse_spec → db.save_specification."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(specs, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(specs, "parse_spec", lambda path: [dict(_SPEC)])
+    monkeypatch.setattr(
+        specs,
+        "parse_spec_meta",
+        lambda path: {
+            "spec_code": "СО-2",
+            "revision": "РЕВ. 02",
+            "date": "2026-10-27",
+        },
+    )
+    clear()
+
+    await user.open("/")
+    upload = next(iter(user.find(kind=ui.upload).elements))
+    await upload.handle_uploads(
+        [
+            ui.upload.SmallFileUpload(
+                name="СО.xlsx",
+                content_type="application/vnd.openxmlformats-officedocument"
+                ".spreadsheetml.sheet",
+                _data=b"x",
+            )
+        ]
+    )
+
+    await user.should_see("Загружено: 1 позиций")
+    fake_db.save_specification.assert_called_once()
+    kwargs = fake_db.save_specification.call_args.kwargs
+    assert kwargs["spec_code"] == "СО-2"
+    assert kwargs["revision"] == "РЕВ. 02"
+    assert kwargs["parsed_data"] == {"count": 1}
