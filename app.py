@@ -10,6 +10,7 @@ NiceGUI откроет браузер на http://localhost:8080.
 from loguru import logger
 from nicegui import app
 
+from vor.config import settings
 from vor.ui.app import ui
 from vor.ui.feedback import create_feedback_tab
 from vor.ui.generation import create_generation_tab
@@ -18,6 +19,16 @@ from vor.ui.validation import create_validation_tab
 
 # Логировать необработанные исключения UI в loguru (stderr)
 app.on_exception(lambda e: logger.exception(e))
+
+# Файловый sink (однократно на процесс: app.py может исполняться повторно)
+if not getattr(logger, "_vor_builder_file_sink", False):
+    logger.add(
+        settings.log_full_path,
+        rotation="1 MB",
+        retention=5,
+        level="INFO",
+    )
+    logger._vor_builder_file_sink = True
 
 
 @ui.page("/")
