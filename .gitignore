@@ -92,3 +92,6 @@ _diag_*.py
 _diag_*.txt
 _git.py
 data/output/*.txt
+
+# из origin (e6403d0)
+.gigacode/
