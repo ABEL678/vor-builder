@@ -774,3 +774,49 @@ def test_group_key_ignores_category():
 
     assert len(result) == 1
     assert result[0].source_row_ids == [1, 2]
+
+
+def test_absorb_fittings_keeps_fire_muffler():
+    """Противопожарная муфта не поглощается (эталон: отдельная строка)."""
+    pipe = _pipe(1, "К1", 50)
+    muffler = SpecItem(
+        row_id=2,
+        section="К1",
+        code="",
+        type_mark="HL860",
+        name="Противопожарная муфта HL860 DN50",
+        unit="шт.",
+        quantity=5.0,
+        material=None,
+        diameter=50,
+        source_sheet="Лист 1",
+    )
+    muffler.block = "Трубопроводы"
+
+    result = group_items([pipe, muffler], "ВК")
+
+    assert len(result) == 2
+    assert [w.source_row_ids for w in result] == [[1], [2]]
+
+
+def test_absorb_fittings_keeps_compensator():
+    """Компенсатор (гибкая вставка) не поглощается."""
+    pipe = _pipe(1, "В1", 50)
+    compensator = SpecItem(
+        row_id=2,
+        section="В1",
+        code="",
+        type_mark="DI7240N",
+        name="Компенсатор (гибкая вставка) муфтовый DN50",
+        unit="шт.",
+        quantity=1.0,
+        material=None,
+        diameter=50,
+        source_sheet="Лист 1",
+    )
+    compensator.block = "Трубопроводы"
+
+    result = group_items([pipe, compensator], "ВК")
+
+    assert len(result) == 2
+    assert [w.source_row_ids for w in result] == [[1], [2]]

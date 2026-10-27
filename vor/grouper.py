@@ -149,7 +149,6 @@ _FITTING_PATTERNS = (
     "переходник",
     "муфта",
     "колено",
-    "вставка",
     "заглушка",
     "соединение",
     "угольник",
@@ -158,6 +157,10 @@ _FITTING_PATTERNS = (
     "фланцевый переход",
     "монтажный комплект",
 )
+
+# Противопожарные муфты и компенсаторы — отдельные позиции арматуры
+# (эталон: стр. 467, 618, 621, 994, 1054), не поглощаются трубами.
+_FITTING_EXCLUDES = ("противопожарн", "компенсатор")
 
 
 def _is_fitting_group(group_list: list[SpecItem]) -> bool:
@@ -203,10 +206,14 @@ def _absorb_fittings(
 
     absorbed = 0
     for key in list(groups.keys()):
+        group_list = groups[key]
+        name = (group_list[0].name or "").lower() if group_list else ""
+        if any(word in name for word in _FITTING_EXCLUDES):
+            continue
         if (
             key[0] == "Трубопроводы"
             and key[1] in sections_with_pipes
-            and _is_fitting_group(groups[key])
+            and _is_fitting_group(group_list)
         ):
             del groups[key]
             absorbed += 1
