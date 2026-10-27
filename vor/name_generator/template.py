@@ -79,6 +79,10 @@ _INSULATION_TYPES: tuple[tuple[str, str], ...] = (
     ("цилиндр", "минераловатными цилиндрами кашированными"),
     ("вата", "минераловатными цилиндрами кашированными"),
     ("скорлуп", "скорлупами"),
+    ("прошивн", "прошивными матами"),
+    ("wired mat", "прошивными матами"),
+    ("мат", "прошивными матами"),
+    ("кф", "прошивными матами"),
 )
 
 
@@ -103,6 +107,12 @@ def _decline_genitive(text: str | None) -> str:
             declined_words.append(word)
             declined_words.extend(words[len(declined_words) :])
             break
+
+        # Аббревиатуры (ВЧШГ, ПЭ, ПВХ, НПВХ) не склоняем
+        letters = [ch for ch in word if ch.isalpha()]
+        if len(letters) > 1 and all(ch.isupper() for ch in letters):
+            declined_words.append(word)
+            continue
 
         parses = _MORPH.parse(word)
         if not parses:

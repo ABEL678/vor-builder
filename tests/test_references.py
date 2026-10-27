@@ -28,7 +28,7 @@ class TestLoad:
 
     def test_load_materials(self):
         materials = loader.load_materials()
-        assert len(materials) == 10
+        assert len(materials) == 11
         assert "stainless_steel" in materials
         assert materials["stainless_steel"]["canonical"] == "нержавеющая сталь"
         assert "нержавейка" in materials["stainless_steel"]["aliases"]
@@ -43,7 +43,7 @@ class TestLoad:
 
     def test_load_diameters(self):
         diameters = loader.load_diameters()
-        assert len(diameters) == 16
+        assert len(diameters) == 20
         assert 15 in diameters
         assert "⌀15" in diameters[15]["aliases"]
         assert 200 in diameters
@@ -146,6 +146,12 @@ class TestFind:
         result = loader.find_material("Труба стальная водогазопроводная")
         assert result == "углеродистая сталь"
 
+    def test_find_material_cast_iron(self):
+        """Чугунные SML/BML → «чугун»."""
+        assert loader.find_material("Труба чугунная SML ⌀50") == "чугун"
+        assert loader.find_material("Труба чугунная BML ⌀150") == "чугун"
+        assert loader.find_material("Труба чугунная Smart SML ⌀100") == "чугун"
+
     def test_find_diameter_by_alias(self):
         result = loader.find_diameter("⌀20")
         assert result == 20
@@ -195,6 +201,26 @@ class TestFind:
     def test_find_diameter_with_wall_thickness(self):
         """«⌀15x2.8» → 15 (граница числа после 15 — не цифра)."""
         assert loader.find_diameter("Труба стальная ⌀15x2.8") == 15
+
+    def test_find_diameter_89(self):
+        """DN 89 (электросварная прямошовная)."""
+        assert loader.find_diameter("⌀89") == 89
+        assert loader.find_diameter("Труба ⌀89x3.5") == 89
+
+    def test_find_diameter_108(self):
+        """DN 108."""
+        assert loader.find_diameter("⌀108") == 108
+        assert loader.find_diameter("Труба ⌀108x4.0") == 108
+
+    def test_find_diameter_110(self):
+        """DN 110 (полипропилен)."""
+        assert loader.find_diameter("⌀110") == 110
+        assert loader.find_diameter("Труба из полипропилена ⌀110") == 110
+
+    def test_find_diameter_160(self):
+        """DN 160 (НПВХ)."""
+        assert loader.find_diameter("⌀160") == 160
+        assert loader.find_diameter("Труба из НПВХ SN8 ⌀160") == 160
 
     def test_find_unit_by_canonical(self):
         result = loader.find_unit("шт.")
@@ -328,4 +354,4 @@ class TestErrors:
         # (тест на реальном файле не нужен — он уже существует)
         materials = loader.load_materials()
         assert isinstance(materials, dict)
-        assert len(materials) == 10
+        assert len(materials) == 11

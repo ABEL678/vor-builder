@@ -137,6 +137,22 @@ class TestNormalizeItem:
         assert result.diameter == 100
         assert result.unit == "м.п."
 
+    def test_normalize_item_cast_iron(self) -> None:
+        """Чугунная труба SML: материал «чугун», DN из ⌀."""
+        item = SpecItem(
+            row_id=1,
+            section="К1",
+            type_mark="SML",
+            name="Труба чугунная SML ⌀50",
+            unit="м",
+            quantity=311.7,
+            source_sheet="СО-1",
+        )
+        result = normalize_item(item)
+        assert result.material == "чугун"
+        assert result.diameter == 50
+        assert result.unit == "м.п."
+
     def test_normalize_diameter_dn50(self, sample_spec_item: SpecItem) -> None:
         """ "⌀50" → diameter=50."""
         result = normalize_item(sample_spec_item)

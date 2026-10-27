@@ -128,6 +128,34 @@ class TestTemplates:
         assert "изоляции" in result
         assert "50" in result
 
+    def test_insulation_wired_mat(self):
+        """«Wired Mat 105 Кф» → «прошивными матами»."""
+        wi = _make_work_item(
+            block="Тепловая изоляция",
+            type_mark="Wired Mat 105 Кф",
+            material=None,
+            diameter=None,
+            unit="м²",
+            name="Прошивные маты с покрытием из алюминиевой фольги",
+        )
+        gen = TemplateGenerator(discipline="ВК")
+        result = gen.generate(wi)
+        assert "прошивными матами" in result
+        assert "Wired Mat" not in result
+
+    def test_insulation_proshivnye(self):
+        """«Прошивные маты» → «прошивными матами»."""
+        wi = _make_work_item(
+            block="Тепловая изоляция",
+            type_mark="Прошивные маты",
+            material=None,
+            diameter=None,
+            unit="м²",
+        )
+        gen = TemplateGenerator(discipline="ВК")
+        result = gen.generate(wi)
+        assert "прошивными матами" in result
+
     def test_support(self):
         """Блок «Крепёж и подвески» удалён → fallback."""
         wi = _make_work_item(
@@ -293,6 +321,12 @@ class TestMorphology:
         # Числа и спецсимволы не склоняются
         result = _decline_genitive("123")
         assert result == "123"
+
+    def test_decline_genitive_abbreviation(self):
+        """Аббревиатуры не склоняются: ВЧШГ, ПЭ, ПВХ."""
+        assert _decline_genitive("ВЧШГ") == "ВЧШГ"
+        assert _decline_genitive("ПЭ") == "ПЭ"
+        assert _decline_genitive("ПВХ") == "ПВХ"
 
 
 # ========================
