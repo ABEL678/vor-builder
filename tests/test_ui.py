@@ -215,8 +215,7 @@ async def test_generation_tab_has_controls(user):
     """Вкладка «Генерация ВОР» содержит элементы управления."""
     await user.open("/")
     await user.should_see("Спецификация")
-    await user.should_see("Генератор")
-    await user.should_see("Шаблоны")
+    await user.should_not_see("Генератор")
     await user.should_not_see("Гибрид")
     await user.should_see("Сгенерировать")
     await user.should_see("Скачать XLSX")
@@ -317,9 +316,6 @@ async def test_switch_tabs_preserves_state(user):
     assert tabs.value == "gen"
     assert get_generator_type() == "template"
 
-    radio = sorted(user.find(kind=ui.radio).elements, key=lambda e: e.id)[0]
-    assert radio.value == "Шаблоны"
-
 
 async def test_generation_tab_spinner_removed(user, tmp_path, monkeypatch):
     """После генерации спиннер удалён, путь сохранён, скачивание доступно."""
@@ -370,7 +366,7 @@ async def test_validation_tab_check_button(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[1]
+    select = _selects(user)[2]
     with user:
         select.value = "1"
 
@@ -442,7 +438,10 @@ async def test_specs_tab_table_columns(user, monkeypatch):
     await user.open("/")
     tables = user.find(kind=ui.table).elements
     spec_table = next(
-        t for t in tables if any(c.get("name") == "spec_code" for c in t.columns)
+        t
+        for t in tables
+        if any(c.get("name") == "spec_code" for c in t.columns)
+        and any(c.get("name") == "actions" for c in t.columns)
     )
     assert len(spec_table.columns) == 8
 
@@ -722,7 +721,7 @@ async def test_aggrid_min_width(user, monkeypatch):
     assert defs["work_name"]["minWidth"] == 360
     assert defs["work_name"]["flex"] == 1
     assert defs["index"]["width"] == 60
-    assert defs["source_row_ids"]["width"] == 140
+    assert defs["source_row_ids"]["width"] == 100
 
 
 async def test_aggrid_columns(user, monkeypatch):
@@ -739,8 +738,11 @@ async def test_aggrid_columns(user, monkeypatch):
     assert defs["work_name"]["filter"] is True
     assert defs["unit"]["filter"] is True
     assert defs["quantity"]["filter"] == "agNumberColumnFilter"
-    assert defs["source_row_ids"]["headerName"] == "СО (строки)"
+    assert defs["source_row_ids"]["headerName"] == "Стр. СО"
+    assert defs["source_row_ids"]["width"] == 100
     assert defs["source_row_ids"]["filter"] is False
+    assert defs["system"]["filter"] is True
+    assert defs["spec_code"]["filter"] is True
     assert defs["block"]["filter"] is True
     assert defs["index"]["sortable"] is False
     assert defs["work_name"]["sortable"] is True
@@ -789,12 +791,12 @@ async def test_hybrid_guard(user, monkeypatch):
     fake_generate.assert_not_called()
 
 
-async def test_hybrid_hidden(user):
-    """Радио «Гибрид» скрыто (этап 6), доступны только «Шаблоны»."""
+async def test_no_generator_radio(user):
+    """Радио «Генератор»/«Шаблоны» убрано — всегда template."""
     await user.open("/")
+    await user.should_not_see("Генератор")
+    await user.should_not_see("Шаблоны")
     await user.should_not_see("Гибрид")
-    radio = sorted(user.find(kind=ui.radio).elements, key=lambda e: e.id)[0]
-    assert radio.options == ["Шаблоны"]
 
 
 async def test_validation_clears_table(user, monkeypatch):
@@ -807,7 +809,7 @@ async def test_validation_clears_table(user, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[1]
+    select = _selects(user)[2]
     with user:
         select.value = "1"
         validation._error_table.rows = [
@@ -840,7 +842,7 @@ async def test_validation_tab_renders_str_severity(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[1]
+    select = _selects(user)[2]
     with user:
         select.value = "1"
 
@@ -914,7 +916,7 @@ async def test_open_spec_restores_select(user, monkeypatch):
     await user.open("/")
 
     assert _selects(user)[0].value == "1"
-    assert _selects(user)[1].value == "1"
+    assert _selects(user)[2].value == "1"
 
 
 async def test_generation_writes_to_db(user, tmp_path, monkeypatch):
@@ -1008,7 +1010,121 @@ async def test_no_data_labels_russian(user, monkeypatch):
     labels = {
         table.props.get("no-data-label") for table in user.find(kind=ui.table).elements
     }
-    assert labels == {"Нет данных", "Нет замечаний"}
+    assert labels == {"Нет данных", "Нет замечаний", "ВОР ещё не сформирована"}
 
     grid = next(iter(user.find(kind=ui.aggrid).elements))
     assert grid.options["localeText"]["noRowsToShow"] == "Нет данных"
+
+
+def _header_table(user):
+    """Найти таблицу-шапку ВОР ↔ СО."""
+    return next(
+        t
+        for t in user.find(kind=ui.table).elements
+        if any(c.get("field") == "vor_code" for c in t.columns)
+    )
+
+
+async def test_header_table_before_generation(user, monkeypatch):
+    """Шапка показывает выбранную СО до генерации."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    save_selected_spec(1)
+    await user.open("/")
+
+    header = _header_table(user)
+    assert header.rows[0]["vor_code"] == "—"
+    assert header.rows[0]["spec_code"] == "СО-1"
+    assert header.rows[0]["revision"] == "РЕВ. 00"
+    assert header.rows[0]["positions"] == 0
+    assert header.rows[0]["errors"] == 0
+
+
+async def test_header_table_after_generation(user, tmp_path, monkeypatch):
+    """После генерации шапка показывает шифр ВОР, позиции и ошибки."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(
+            tmp_path,
+            work_items=_fake_work_items(),
+            errors=[_make_str_severity_error()],
+        ),
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+    await user.should_see("Готово: 2 позиций")
+
+    header = _header_table(user)
+    assert header.rows[0]["vor_code"] == "ВОР-СО-1"
+    assert header.rows[0]["positions"] == 2
+    assert header.rows[0]["errors"] == 1
+
+
+async def test_system_select(user, tmp_path, monkeypatch):
+    """Селект «Система» содержит «Все» и системы из WorkItem."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+    await user.should_see("Готово: 2 позиций")
+
+    system_select = _selects(user)[1]
+    assert system_select.props.get("label") == "Система"
+    assert list(system_select.options) == ["Все", "В1"]
+
+
+def test_work_items_to_rows_has_system_and_spec():
+    """Строки грида содержат system и spec_code (для колонок/фильтра)."""
+    generation._last_spec = dict(_SPEC)
+    try:
+        rows = generation._work_items_to_rows(_fake_work_items())
+    finally:
+        generation._last_spec = None
+
+    assert rows[0]["system"] == "В1"
+    assert rows[0]["spec_code"] == "СО-1"
+
+
+async def test_header_table_columns(user, monkeypatch):
+    """Таблица-шапка содержит 7 колонок ВОР ↔ СО."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    header = _header_table(user)
+    names = [c["name"] for c in header.columns]
+
+    assert names == [
+        "vor_code",
+        "spec_code",
+        "revision",
+        "date",
+        "discipline",
+        "positions",
+        "errors",
+    ]

@@ -26,7 +26,6 @@ from vor.ui.state import (
     get_work_items,
     is_restoring,
     safe_set,
-    save_generator_type,
     save_last_spec_id,
     save_output_path,
     save_selected_spec,
@@ -49,18 +48,7 @@ def _on_spec_change(e) -> None:
     if e.value is not None:
         save_selected_spec(int(e.value))
     _update_spec_title()
-
-
-def _on_generator_change(e) -> None:
-    """Сохранить generator_type при изменении ui.radio.
-
-    Args:
-        e: Событие изменения radio.
-    """
-    if is_restoring():
-        return
-    if e.value is not None:
-        save_generator_type(_map_radio_to_generator(e.value))
+    _update_header_for_current()
 
 
 # ============================================
@@ -107,12 +95,30 @@ AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
     },
     {
         "field": "source_row_ids",
-        "headerName": "СО (строки)",
+        "headerName": "Стр. СО",
         "editable": False,
-        "width": 140,
-        "minWidth": 120,
+        "width": 100,
+        "minWidth": 90,
         "sortable": False,
         "filter": False,
+    },
+    {
+        "field": "system",
+        "headerName": "Система",
+        "editable": False,
+        "width": 120,
+        "minWidth": 100,
+        "sortable": True,
+        "filter": True,
+    },
+    {
+        "field": "spec_code",
+        "headerName": "СО",
+        "editable": False,
+        "width": 180,
+        "minWidth": 140,
+        "sortable": True,
+        "filter": True,
     },
     {
         "field": "block",
@@ -134,6 +140,8 @@ _aggrid: ui.aggrid | None = None
 _status_label: ui.label | None = None
 _spec_title: ui.label | None = None
 _spec_select: ui.select | None = None
+_header_table: ui.table | None = None
+_system_select: ui.select | None = None
 _count_label: ui.label | None = None
 _download_button: ui.button | None = None
 _rebuild_button: ui.button | None = None
@@ -148,20 +156,6 @@ _dirty: bool = False
 # ============================================
 # ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 # ============================================
-
-
-def _map_radio_to_generator(radio_value: str) -> str:
-    """Преобразовать значение radio в тип генератора.
-
-    Args:
-        radio_value: Значение radio ("Шаблоны" | "Гибрид").
-
-    Returns:
-        Тип генератора ("template" | "hybrid").
-    """
-    if radio_value == "Шаблоны":
-        return "template"
-    return "hybrid"
 
 
 def _specs_to_select_options(specs: list[dict[str, Any]]) -> dict[str, str]:
@@ -190,6 +184,67 @@ def _update_spec_title() -> None:
         value = str(_spec_select.value)
         _spec_title.set_text(f"СО: {_spec_select.options.get(value, value)}")
     _spec_title.update()
+
+
+def _fill_header(spec: dict[str, Any] | None = None, result: Any = None) -> None:
+    """Заполнить таблицу-шапку «ВОР ↔ СО».
+
+    Args:
+        spec: Спецификация из БД (None — очистить/взять _last_spec).
+        result: PipelineResult после генерации (None — до генерации).
+    """
+    if _header_table is None:
+        return
+
+    data = spec or _last_spec or {}
+    positions = len(result.work_items) if result is not None else 0
+    errors = len(result.validation_errors) if result is not None else 0
+    vor_code = f"ВОР-{data['spec_code']}" if result is not None else "—"
+
+    _header_table.rows = [
+        {
+            "vor_code": vor_code,
+            "spec_code": data.get("spec_code", "—"),
+            "revision": data.get("revision", "—"),
+            "date": data.get("revision_date", "—"),
+            "discipline": data.get("discipline", "—"),
+            "positions": positions,
+            "errors": errors,
+        }
+    ]
+    _header_table.update()
+
+
+def _update_header_for_current() -> None:
+    """Обновить шапку по выбранной в select спецификации."""
+    if _spec_select is None or _spec_select.value is None:
+        _fill_header({})
+        return
+    with Database() as db:
+        spec = db.get_specification(int(_spec_select.value))
+    _fill_header(spec or {})
+
+
+def _on_system_filter(value: Any) -> None:
+    """Отфильтровать ведомость по системе.
+
+    Args:
+        value: Выбранная система или «Все».
+    """
+    if _aggrid is None:
+        return
+    text = "" if value in (None, "Все") else str(value)
+    _aggrid.run_grid_method("setGridOption", "quickFilterText", text)
+
+
+def _update_system_options() -> None:
+    """Обновить список систем по текущим WorkItem."""
+    if _system_select is None:
+        return
+    systems = sorted({item.system for item in (_work_items or []) if item.system})
+    _system_select.options = ["Все", *systems]
+    _system_select.value = "Все"
+    _system_select.update()
 
 
 def _set_count(total: int) -> None:
@@ -246,6 +301,8 @@ def _work_items_to_rows(items: list[WorkItem]) -> list[dict[str, Any]]:
                 "unit": item.unit,
                 "quantity": item.quantity,
                 "source_row_ids": ", ".join(str(r) for r in item.source_row_ids),
+                "system": item.system or "",
+                "spec_code": (_last_spec or {}).get("spec_code", ""),
                 "block": item.block,
             }
         )
@@ -401,6 +458,7 @@ def create_generation_tab() -> None:
     global _aggrid, _status_label, _download_button, _rebuild_button
     global _progress_bar, _progress_label
     global _spec_title, _spec_select, _work_items
+    global _header_table, _system_select, _last_spec
 
     # Заголовок
     ui.label("Генерация ВОР").classes("text-h5 mt-4")
@@ -413,26 +471,38 @@ def create_generation_tab() -> None:
     _spec_select = spec_select
     _spec_title = ui.label("СО: —").classes("text-subtitle2")
 
-    # Выбор генератора
-    ui.label("Генератор")
-    generator_radio = ui.radio(
-        options=["Шаблоны"],
-        value="Шаблоны",
-    ).classes("w-1/2")
+    # Таблица-шапка «ВОР ↔ СО»
+    _header_table = ui.table(
+        columns=[
+            {"name": "vor_code", "label": "Шифр ВОР", "field": "vor_code"},
+            {"name": "spec_code", "label": "СО", "field": "spec_code"},
+            {"name": "revision", "label": "Ревизия", "field": "revision"},
+            {"name": "date", "label": "Дата", "field": "date"},
+            {"name": "discipline", "label": "Дисциплина", "field": "discipline"},
+            {
+                "name": "positions",
+                "label": "Позиций",
+                "field": "positions",
+                "align": "right",
+            },
+            {
+                "name": "errors",
+                "label": "Ошибок",
+                "field": "errors",
+                "align": "right",
+            },
+        ],
+        rows=[],
+    ).props('flat bordered dense no-data-label="ВОР ещё не сформирована"')
+    _fill_header({})
 
-    # Восстановить generator_type из state (Гибрид скрыт до этапа 6)
-    safe_set(generator_radio, "Шаблоны")
-
-    # Обработчики событий
+    # Обработчик выбора СО
     spec_select.on_value_change(_on_spec_change)
-    generator_radio.on_value_change(_on_generator_change)
 
     # Кнопка «Сгенерировать»
     ui.button(
         "Сгенерировать",
-        on_click=lambda: _generate_vor(
-            spec_select.value, _map_radio_to_generator(generator_radio.value)
-        ),
+        on_click=lambda: _generate_vor(spec_select.value, "template"),
     )
 
     # Прогресс-бар (постоянный: не удаляется вместе с карточкой)
@@ -448,6 +518,13 @@ def create_generation_tab() -> None:
         "Поиск по наименованию",
         on_change=_on_quick_filter,
     ).classes("w-1/2")
+
+    _system_select = ui.select(
+        ["Все"],
+        value="Все",
+        label="Система",
+        on_change=_on_system_filter,
+    ).classes("w-1/4")
 
     # Таблица результатов (AG Grid, редактируемая)
     _aggrid = (
@@ -485,11 +562,17 @@ def create_generation_tab() -> None:
     # Восстановить результаты прошлой генерации (после reload страницы)
     saved_items = get_work_items()
     if saved_items:
+        spec_id = get_last_spec_id()
+        if spec_id is not None and _last_spec is None:
+            with Database() as db:
+                _last_spec = db.get_specification(spec_id)
         _work_items = [WorkItem.model_validate(item) for item in saved_items]
+        _fill_header(_last_spec)
         _aggrid.options["rowData"] = _work_items_to_rows(_work_items)
         _aggrid.update()
         _rebuild_button.enabled = True
         _set_count(len(_work_items))
+        _update_system_options()
 
 
 def _refresh_spec_select(select: ui.select) -> None:
@@ -513,6 +596,7 @@ def _refresh_spec_select(select: ui.select) -> None:
         safe_set(select, str(saved_spec))
 
     _update_spec_title()
+    _update_header_for_current()
 
 
 async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
@@ -606,6 +690,8 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         _aggrid.options["rowData"] = _work_items_to_rows(_work_items)
         _aggrid.update()
         _set_count(len(_work_items))
+    _update_system_options()
+    _fill_header(spec, result)
     if _rebuild_button is not None:
         _rebuild_button.enabled = True
 
