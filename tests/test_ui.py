@@ -47,6 +47,14 @@ _VOR = {
     "created_at": "2026-10-27T10:00:00",
 }
 
+_VOR_OTHER = {
+    "id": 2,
+    "spec_id": 2,
+    "spec_code": "СО-2",
+    "revision": "РЕВ. 01",
+    "created_at": "2026-10-27T11:00:00",
+}
+
 
 class _FakeDB:
     """Заглушка Database: не читает и не пишет настоящую БД."""
@@ -82,7 +90,7 @@ class _FakeDB:
         return dict(_SPEC) if str(spec_id) == str(_SPEC["id"]) else None
 
     def list_vor_documents(self) -> list[dict]:
-        return [dict(_VOR)]
+        return [dict(_VOR), dict(_VOR_OTHER)]
 
     def list_feedback(self, vor_id=None, status=None) -> list[dict]:
         rows = list(self._feedbacks)
@@ -363,6 +371,7 @@ async def test_feedback_tab_save_issue(user, monkeypatch):
     """«Сохранить» пишет замечание через DB (фейк, не data/vor.db)."""
     fake_db = _FakeDB()
     monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
     await user.open("/")
@@ -386,6 +395,7 @@ async def test_feedback_save_requires_vor(user, monkeypatch):
     """«Сохранить» без выбора ВОР → warning, БД не трогается."""
     fake_db = _FakeDB()
     monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
     await user.open("/")
@@ -420,19 +430,20 @@ async def test_specs_tab_delete_dialog(user, monkeypatch):
     clear()
 
     await user.open("/")
-    user.find(kind=ui.button, content="Удалить СО").trigger("click", 2)
+    user.find(kind=ui.button, content="Удалить СО").trigger("click", 3)
 
-    await user.should_see("Удалить СО ID=2?")
+    await user.should_see("Удалить СО ID=3?")
     user.find(kind=ui.button, content="Да").click()
 
-    await user.should_see("СО ID=2 удалена")
-    fake_db.delete_specification.assert_called_once_with(2)
+    await user.should_see("СО ID=3 удалена")
+    fake_db.delete_specification.assert_called_once_with(3)
 
 
 async def test_feedback_tab_mark_fixed(user, monkeypatch):
     """«Отметить» → db.mark_feedback_fixed и обновление таблицы."""
     fake_db = _FakeDB()
     monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
     await user.open("/")
@@ -449,6 +460,7 @@ async def test_feedback_tab_delete(user, monkeypatch):
     """«Удалить замечание» → db.delete_feedback и обновление таблицы."""
     fake_db = _FakeDB()
     monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
     await user.open("/")
@@ -705,3 +717,17 @@ async def test_validation_clears_table(user, monkeypatch):
     await user.should_see("Ошибка: boom")
     assert validation._error_table is not None
     assert validation._error_table.rows == []
+
+
+async def test_feedback_filters_by_spec(user, monkeypatch):
+    """В селекте «Замечания» только ВОР выбранной СО, дата отформатирована."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
+    clear()
+
+    await user.open("/")
+    options = feedback._vor_select.options
+
+    assert set(options) == {"1"}
+    assert "27.10.2026 10:00" in options["1"]

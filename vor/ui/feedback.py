@@ -14,6 +14,7 @@ from nicegui import ui
 
 from vor.db import Database
 from vor.ui.state import (
+    get_selected_spec,
     get_selected_vor,
     is_restoring,
     safe_set,
@@ -58,6 +59,7 @@ FEEDBACK_COLUMNS: list[dict[str, Any]] = [
 _feedback_table: ui.table | None = None
 _status_label: ui.label | None = None
 _vor_select: ui.select | None = None
+_vor_hint: ui.label | None = None
 _issue_textarea: ui.textarea | None = None
 _severity_radio: ui.radio | None = None
 _rows_input: ui.input | None = None
@@ -68,6 +70,24 @@ _rows_input: ui.input | None = None
 # ============================================
 
 
+def _format_created_at(value: Any) -> str:
+    """Форматировать created_at ВОР в «DD.MM.YYYY HH:MM».
+
+    Args:
+        value: Значение из БД (ISO-строка или datetime).
+
+    Returns:
+        Отформатированная дата или исходное значение.
+    """
+    if not value:
+        return ""
+    try:
+        dt = datetime.fromisoformat(str(value))
+        return dt.strftime("%d.%m.%Y %H:%M")
+    except (ValueError, TypeError):
+        return str(value)
+
+
 def _vor_to_select_options(vors: list[dict[str, Any]]) -> dict[str, str]:
     """Преобразовать ВОР в опции для ui.select.
 
@@ -75,11 +95,12 @@ def _vor_to_select_options(vors: list[dict[str, Any]]) -> dict[str, str]:
         vors: Список ВОР из db.list_vor_documents().
 
     Returns:
-        Словарь {vor_id: "spec_code (revision, created_at)"}.
+        Словарь {vor_id: "spec_code (revision, DD.MM.YYYY HH:MM)"}.
     """
     options: dict[str, str] = {}
     for vor in vors:
-        label = f"{vor['spec_code']} ({vor['revision']}, {vor['created_at'] or ''})"
+        stamp = _format_created_at(vor.get("created_at"))
+        label = f"{vor['spec_code']} ({vor['revision']}, {stamp})"
         options[str(vor["id"])] = label
     return options
 
@@ -128,17 +149,35 @@ def _feedback_to_rows(feedbacks: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _refresh_vor_select(select: ui.select) -> None:
     """Обновить опции выбора ВОР из БД.
 
+    Показывает только ВОР выбранной СО (selected_spec).
     Восстанавливает selected_vor из state после загрузки опций.
 
     Args:
         select: Элемент ui.select для обновления.
     """
+    selected_spec = get_selected_spec()
+
     with Database() as db:
         vors = db.list_vor_documents()
 
-    options = _vor_to_select_options(vors)
+    if selected_spec is None:
+        filtered: list[dict[str, Any]] = []
+        hint = "Выберите СО на вкладке «Спецификации»"
+    else:
+        filtered = [v for v in vors if v["spec_id"] == selected_spec]
+        hint = "" if filtered else "Для выбранной СО ВОР ещё не сгенерированы"
+
+    options = _vor_to_select_options(filtered)
     select.options = options
     select.update()
+
+    if _vor_hint is not None:
+        _vor_hint.set_text(hint)
+        _vor_hint.update()
+
+    if not options:
+        safe_set(select, None)
+        return
 
     # Восстановить selected_vor из state
     saved_vor = get_selected_vor()
@@ -248,6 +287,7 @@ def create_feedback_tab() -> None:
     """
     global _feedback_table, _status_label, _vor_select
     global _issue_textarea, _severity_radio, _rows_input
+    global _vor_hint
 
     # Заголовок
     ui.label("Замечания").classes("text-h5 mt-4")
@@ -255,6 +295,7 @@ def create_feedback_tab() -> None:
     # Выбор ВОР
     ui.label("ВОР")
     _vor_select = ui.select(options={}).classes("w-1/2")
+    _vor_hint = ui.label().classes("text-caption")
 
     # Обработчик события
     _vor_select.on_value_change(_on_vor_change)
