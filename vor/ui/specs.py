@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from nicegui import app, ui
+from openpyxl import Workbook
 
 from vor.config import PROJECT_ROOT
 from vor.db import Database
@@ -21,6 +22,8 @@ from vor.ui.state import save_selected_spec
 
 # Каталог для загруженных через UI файлов СО
 UPLOAD_DIR = PROJECT_ROOT / "data" / "input"
+# Каталог экспорта
+OUTPUT_DIR = PROJECT_ROOT / "data" / "output"
 
 # ============================================
 # КОЛОНКИ ТАБЛИЦЫ
@@ -103,6 +106,18 @@ def _specs_to_rows(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # ============================================
 
 _specs_table: ui.table | None = None
+_spec_items_dialog: ui.dialog | None = None
+_spec_items_table: ui.table | None = None
+
+SPEC_ITEM_COLUMNS: list[dict[str, Any]] = [
+    {"name": "index", "label": "№", "field": "index", "align": "right"},
+    {"name": "type_mark", "label": "Тип/марка", "field": "type_mark"},
+    {"name": "name", "label": "Наименование", "field": "name"},
+    {"name": "unit", "label": "Ед.", "field": "unit"},
+    {"name": "quantity", "label": "Кол-во", "field": "quantity", "align": "right"},
+    {"name": "block", "label": "Блок", "field": "block"},
+    {"name": "section", "label": "Система", "field": "section"},
+]
 
 
 # ============================================
@@ -169,6 +184,77 @@ async def _confirm_delete(
     ui.notify(f"СО ID={spec_id} удалена", type="info")
 
 
+def _load_spec_items(spec_id: int) -> None:
+    """Показать позиции СО в диалоге.
+
+    Args:
+        spec_id: ID спецификации.
+    """
+    if _spec_items_table is None or _spec_items_dialog is None:
+        return
+
+    with Database() as db:
+        items = db.get_spec_items(spec_id)
+
+    if not items:
+        ui.notify("Позиции не сохранены (старая СО)", type="warning")
+        return
+
+    _spec_items_table.rows = [
+        {
+            "index": idx,
+            "type_mark": item.get("type_mark", ""),
+            "name": item.get("name", ""),
+            "unit": item.get("unit", ""),
+            "quantity": item.get("quantity", 0),
+            "block": item.get("block", ""),
+            "section": item.get("section", ""),
+        }
+        for idx, item in enumerate(items, start=1)
+    ]
+    _spec_items_table.update()
+    _spec_items_dialog.open()
+
+
+def _export_spec_xlsx(spec_id: int) -> None:
+    """Экспортировать позиции СО в Excel и скачать.
+
+    Args:
+        spec_id: ID спецификации.
+    """
+    with Database() as db:
+        items = db.get_spec_items(spec_id)
+        spec = db.get_specification(spec_id)
+
+    if spec is None:
+        return
+    if not items:
+        ui.notify("Позиции не сохранены (старая СО)", type="warning")
+        return
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "СО"
+    ws.append(["№", "Тип/марка", "Наименование", "Ед.", "Кол-во", "Блок", "Система"])
+    for idx, item in enumerate(items, start=1):
+        ws.append(
+            [
+                idx,
+                item.get("type_mark", ""),
+                item.get("name", ""),
+                item.get("unit", ""),
+                item.get("quantity", 0),
+                item.get("block", ""),
+                item.get("section", ""),
+            ]
+        )
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    path = OUTPUT_DIR / f"СО-{spec['spec_code']}.xlsx"
+    wb.save(path)
+    ui.download(str(path), filename=path.name)
+
+
 async def _on_upload_file(e) -> None:
     """Загрузить xlsx-файл СО, распарсить и сохранить в БД.
 
@@ -202,7 +288,7 @@ async def _on_upload_file(e) -> None:
 
     source_hash = hashlib.sha256(dest.read_bytes()).hexdigest()
     with Database() as db:
-        db.save_specification(
+        spec_id = db.save_specification(
             spec_code=spec_code,
             revision=revision,
             revision_date=revision_date,
@@ -211,6 +297,7 @@ async def _on_upload_file(e) -> None:
             source_hash=source_hash,
             parsed_data={"count": len(items)},
         )
+        db.save_spec_items(spec_id, items)
 
     if _specs_table is not None:
         _refresh_specs(_specs_table)
@@ -239,6 +326,7 @@ def create_specs_tab() -> None:
     """
     # Таблица (глобальная переменная для обновления)
     global _specs_table
+    global _spec_items_dialog, _spec_items_table
     table: ui.table = ui.table(columns=[], rows=[]).props('no-data-label="Нет данных"')
     _specs_table = table
 
@@ -254,12 +342,30 @@ def create_specs_tab() -> None:
             )
             ui.button("Отмена", on_click=lambda: dialog.submit(False))
 
+    # Диалог позиций СО (один раз)
+    with ui.dialog() as items_dialog, ui.card().classes("w-full"):
+        ui.label("Позиции СО").classes("text-subtitle1")
+        _spec_items_table = ui.table(columns=SPEC_ITEM_COLUMNS, rows=[]).props(
+            'flat bordered dense no-data-label="Нет данных"'
+        )
+    _spec_items_dialog = items_dialog
+
     # Кнопки действий в строках таблицы (id строки приходит из JS)
     with table.add_slot("body-cell-actions"), table.cell("actions"):
         ui.button("Открыть СО").props("flat dense").on(
             "click",
             js_handler="() => emit(props.row.id)",
             handler=lambda e: _open_spec(int(e.args)),
+        )
+        ui.button("Показать позиции").props("flat dense").on(
+            "click",
+            js_handler="() => emit(props.row.id)",
+            handler=lambda e: _load_spec_items(int(e.args)),
+        )
+        ui.button("Экспорт в Excel").props("flat dense").on(
+            "click",
+            js_handler="() => emit(props.row.id)",
+            handler=lambda e: _export_spec_xlsx(int(e.args)),
         )
         ui.button("Удалить СО", color="negative").props("flat dense").on(
             "click",

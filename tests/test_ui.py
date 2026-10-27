@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from nicegui import ui
 
@@ -81,6 +81,29 @@ class _FakeDB:
         self.delete_specification = MagicMock(return_value=True)
         self.delete_specification_cascade = MagicMock(return_value=True)
         self.save_specification = MagicMock(return_value=1)
+        self.save_spec_items = MagicMock(return_value=2)
+        self._spec_items: list[dict] = [
+            {
+                "idx": 0,
+                "row_id": 1,
+                "section": "В1",
+                "type_mark": "Труба стальная DN50",
+                "name": "Труба",
+                "unit": "м",
+                "quantity": 10.0,
+                "block": "Трубопроводы",
+            },
+            {
+                "idx": 1,
+                "row_id": 2,
+                "section": "В1",
+                "type_mark": "Кран шаровой DN50",
+                "name": "Кран",
+                "unit": "шт.",
+                "quantity": 2.0,
+                "block": "Арматура и КИП",
+            },
+        ]
         self._feedbacks: list[dict] = [
             {
                 "id": 5,
@@ -104,6 +127,9 @@ class _FakeDB:
 
     def get_specification(self, spec_id) -> dict | None:
         return dict(_SPEC) if str(spec_id) == str(_SPEC["id"]) else None
+
+    def get_spec_items(self, spec_id) -> list[dict]:
+        return [dict(item) for item in self._spec_items]
 
     def list_vor_documents(self) -> list[dict]:
         return [dict(_VOR), dict(_VOR_OTHER), dict(_VOR_NEW)]
@@ -721,6 +747,41 @@ async def test_upload_file(user, tmp_path, monkeypatch):
     assert kwargs["spec_code"] == "СО-2"
     assert kwargs["revision"] == "РЕВ. 02"
     assert kwargs["parsed_data"] == {"count": 1}
+    fake_db.save_spec_items.assert_called_once()
+
+
+async def test_spec_items_table(user, monkeypatch):
+    """«Показать позиции» заполняет таблицу позиций СО."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Показать позиции").trigger("click", 1)
+
+    assert specs._spec_items_table is not None
+    rows = specs._spec_items_table.rows
+    assert len(rows) == 2
+    assert rows[0]["type_mark"] == "Труба стальная DN50"
+    assert rows[1]["unit"] == "шт."
+
+
+async def test_export_spec(user, tmp_path, monkeypatch):
+    """«Экспорт в Excel» пишет файл СО-<spec_code>.xlsx."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(specs, "OUTPUT_DIR", tmp_path)
+    clear()
+
+    await user.open("/")
+
+    fake_download = MagicMock()
+    with patch.object(specs.ui, "download", fake_download):
+        specs._export_spec_xlsx(1)
+
+    expected = tmp_path / "СО-СО-1.xlsx"
+    assert expected.is_file()
+    fake_download.assert_called_once()
 
 
 async def test_aggrid_min_width(user, monkeypatch):
