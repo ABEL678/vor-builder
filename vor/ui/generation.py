@@ -16,6 +16,7 @@ from nicegui import ui
 
 from vor.config import PROJECT_ROOT
 from vor.db import Database
+from vor.excel_builder import build_vor
 from vor.models import WorkItem
 from vor.pipeline import generate_vor
 from vor.ui.state import (
@@ -27,6 +28,7 @@ from vor.ui.state import (
     save_generator_type,
     save_output_path,
     save_selected_spec,
+    save_work_items,
 )
 
 # ============================================
@@ -62,12 +64,18 @@ def _on_generator_change(e) -> None:
 # КОЛОНКИ ТАБЛИЦЫ РЕЗУЛЬТАТОВ
 # ============================================
 
-RESULT_COLUMNS: list[dict[str, Any]] = [
-    {"name": "index", "label": "№", "field": "index", "sortable": True},
-    {"name": "work_name", "label": "Наименование", "field": "work_name"},
-    {"name": "unit", "label": "Ед.", "field": "unit"},
-    {"name": "quantity", "label": "Кол-во", "field": "quantity"},
-    {"name": "source_ids", "label": "Источник", "field": "source_row_ids"},
+AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
+    {"field": "index", "headerName": "№", "editable": False, "width": 70},
+    {"field": "work_name", "headerName": "Наименование", "editable": True, "flex": 3},
+    {"field": "unit", "headerName": "Ед.", "editable": True, "width": 90},
+    {
+        "field": "quantity",
+        "headerName": "Кол-во",
+        "editable": True,
+        "cellDataType": "number",
+        "width": 110,
+    },
+    {"field": "source_row_ids", "headerName": "Источник", "editable": False},
 ]
 
 
@@ -75,11 +83,16 @@ RESULT_COLUMNS: list[dict[str, Any]] = [
 # МОДУЛЬНЫЕ ПЕРЕМЕННЫЕ (для доступа из async-функций)
 # ============================================
 
-_result_table: ui.table | None = None
+_aggrid: ui.aggrid | None = None
 _status_label: ui.label | None = None
 _download_button: ui.button | None = None
+_rebuild_button: ui.button | None = None
 _progress_bar: ui.linear_progress | None = None
 _progress_label: ui.label | None = None
+_work_items: list[WorkItem] | None = None
+_last_spec: dict[str, Any] | None = None
+_last_errors: list[Any] = []
+_dirty: bool = False
 
 
 # ============================================
@@ -130,6 +143,7 @@ def _work_items_to_rows(items: list[WorkItem]) -> list[dict[str, Any]]:
     for i, item in enumerate(items):
         rows.append(
             {
+                "id": i,
                 "index": i + 1,
                 "work_name": item.work_name,
                 "unit": item.unit,
@@ -167,6 +181,102 @@ def _on_download() -> None:
     ui.download(str(path), filename=path.name)
 
 
+def _revert_cell(row_id: int, col: str, value: Any) -> None:
+    """Вернуть в грид прежнее значение ячейки.
+
+    Args:
+        row_id: Индекс строки (скрытое поле id).
+        col: Имя колонки.
+        value: Прежнее значение.
+    """
+    if _aggrid is None:
+        return
+    _aggrid.options["rowData"][row_id][col] = value
+    _aggrid.update()
+
+
+def _on_cell_changed(e) -> None:
+    """Обновить WorkItem после редактирования ячейки AG Grid.
+
+    Строка определяется по скрытому стабильному id (rowIndex
+    зависит от сортировки/фильтрации на клиенте).
+
+    Args:
+        e: Событие AG Grid (args: data, colId, newValue).
+    """
+    global _dirty
+
+    if _aggrid is None or not _work_items:
+        return
+
+    args = e.args or {}
+    data = args.get("data") or {}
+    col = args.get("colId")
+    row_id = int(data.get("id", -1))
+    value = args.get("newValue")
+
+    if col not in {"work_name", "unit", "quantity"}:
+        return
+    if not (0 <= row_id < len(_work_items)):
+        return
+
+    if col == "quantity":
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            ui.notify("Количество: число", type="warning")
+            _revert_cell(row_id, col, _work_items[row_id].quantity)
+            return
+        if value < 0:
+            ui.notify("Количество ≥ 0", type="warning")
+            _revert_cell(row_id, col, _work_items[row_id].quantity)
+            return
+
+    if col == "unit" and not str(value).strip():
+        ui.notify("Ед. изм. пустая", type="warning")
+        _revert_cell(row_id, col, _work_items[row_id].unit)
+        return
+
+    _work_items[row_id] = _work_items[row_id].model_copy(update={col: value})
+    _dirty = True
+
+
+async def _rebuild_xlsx() -> None:
+    """Пересобрать xlsx из отредактированных WorkItem."""
+    if not _work_items or _last_spec is None:
+        ui.notify("Сначала сгенерируйте ВОР", type="warning")
+        return
+
+    path = _resolve_output_path()
+    if path is None:
+        ui.notify("Сначала сгенерируйте ВОР", type="warning")
+        return
+
+    try:
+        await asyncio.to_thread(
+            build_vor,
+            _work_items,
+            _last_spec["spec_code"],
+            _last_spec["revision"],
+            _last_spec.get("revision_date"),
+            path,
+            discipline=_last_spec["discipline"],
+            spec_path=_last_spec.get("source_file"),
+            errors=_last_errors,
+            templates_version=None,
+        )
+    except PermissionError:
+        ui.notify("Файл открыт в Excel — закройте и повторите", type="negative")
+        return
+    except OSError as e:
+        ui.notify(f"Ошибка записи: {e}", type="negative")
+        return
+
+    save_output_path(path)
+    save_work_items(_work_items)
+    ui.notify("XLSX пересобран", type="positive")
+
+
 # ============================================
 # ПУБЛИЧНЫЙ ИНТЕРФЕЙС
 # ============================================
@@ -182,7 +292,7 @@ def create_generation_tab() -> None:
     Восстанавливает selected_spec и generator_type из state.
     Кнопка «Скачать XLSX» активна, если в state есть существующий файл.
     """
-    global _result_table, _status_label, _download_button
+    global _aggrid, _status_label, _download_button, _rebuild_button
     global _progress_bar, _progress_label
 
     # Заголовок
@@ -224,12 +334,24 @@ def create_generation_tab() -> None:
     # Статус
     _status_label = ui.label()
 
-    # Таблица результатов
-    _result_table = ui.table(columns=RESULT_COLUMNS, rows=[])
+    # Таблица результатов (AG Grid, редактируемая)
+    _aggrid = ui.aggrid(
+        {
+            "columnDefs": AGGRID_COLUMN_DEFS,
+            "rowData": [],
+            "stopEditingWhenCellsLoseFocus": True,
+            ":getRowId": "params => String(params.data.id)",
+        }
+    ).classes("w-full h-96")
+    _aggrid.on("cellValueChanged", _on_cell_changed)
 
-    # Кнопка «Скачать XLSX»
-    _download_button = ui.button("Скачать XLSX", on_click=_on_download)
-    _download_button.enabled = _resolve_output_path() is not None
+    # Кнопки «Скачать XLSX» / «Пересобрать XLSX»
+    with ui.row():
+        _download_button = ui.button("Скачать XLSX", on_click=_on_download)
+        _download_button.enabled = _resolve_output_path() is not None
+
+        _rebuild_button = ui.button("Пересобрать XLSX", on_click=_rebuild_xlsx)
+        _rebuild_button.enabled = False
 
     # Загрузить опции при инициализации
     _refresh_spec_select(spec_select)
@@ -266,8 +388,9 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         spec_id: ID выбранной спецификации.
         generator_type: Тип генератора ("template" | "hybrid").
     """
-    global _result_table, _status_label
+    global _aggrid, _status_label
     global _progress_bar, _progress_label
+    global _work_items, _last_spec, _last_errors, _rebuild_button
 
     if spec_id is None:
         ui.notify("Выберите спецификацию", type="warning")
@@ -333,10 +456,15 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         _download_button.enabled = True
 
     # Обновить таблицу результатов
-    if _result_table is not None:
-        rows = _work_items_to_rows(result.work_items)
-        _result_table.rows = rows
-        _result_table.update()
+    _work_items = result.work_items
+    _last_spec = spec
+    _last_errors = result.validation_errors
+    save_work_items(_work_items)
+    if _aggrid is not None:
+        _aggrid.options["rowData"] = _work_items_to_rows(_work_items)
+        _aggrid.update()
+    if _rebuild_button is not None:
+        _rebuild_button.enabled = True
 
     # Показать статус
     if _status_label is not None:
