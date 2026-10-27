@@ -5,12 +5,14 @@
 Этап: 2.2
 """
 
+import sqlite3
 from datetime import datetime
 from typing import Any
 
 from nicegui import ui
 
 from vor.db import Database
+from vor.ui.state import save_selected_spec
 
 # ============================================
 # КОЛОНКИ ТАБЛИЦЫ
@@ -24,6 +26,7 @@ TABLE_COLUMNS: list[dict[str, Any]] = [
     {"name": "discipline", "label": "Дисциплина", "field": "discipline"},
     {"name": "position_count", "label": "Позиций", "field": "position_count"},
     {"name": "status", "label": "Статус", "field": "status"},
+    {"name": "actions", "label": "Действия", "field": "actions", "align": "center"},
 ]
 
 
@@ -78,6 +81,7 @@ def _specs_to_rows(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "discipline": spec["discipline"],
                 "position_count": position_count,
                 "status": spec["status"],
+                "actions": "",
             }
         )
     return rows
@@ -89,32 +93,43 @@ def _specs_to_rows(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _open_spec(spec_id: int) -> None:
-    """Открыть спецификацию (placeholder — будет в 2.3).
+    """Выбрать спецификацию для работы и перезагрузить страницу.
 
     Args:
         spec_id: ID спецификации.
     """
-    ui.notify(f"Открыть СО ID={spec_id} — будет в 2.3")
+    save_selected_spec(spec_id)
+    ui.navigate.reload()
 
 
-async def _delete_spec(spec_id: int) -> None:
-    """Удалить спецификацию с подтверждением.
+async def _confirm_delete(
+    spec_id: int,
+    table: ui.table,
+    dialog: ui.dialog,
+    label: ui.label,
+) -> None:
+    """Удалить спецификацию после подтверждения.
 
     Args:
         spec_id: ID спецификации.
+        table: Таблица спецификаций для обновления.
+        dialog: Диалог подтверждения (создан один раз при построении вкладки).
+        label: Текст вопроса в диалоге.
     """
-    with ui.dialog() as dialog, ui.card():
-        ui.label(f"Удалить СО ID={spec_id}?")
-        with ui.row():
-            ui.button("Да", on_click=lambda: dialog.submit(True))
-            ui.button("Отмена", on_click=lambda: dialog.submit(False))
+    label.set_text(f"Удалить СО ID={spec_id}?")
+    dialog.open()
+    if not await dialog:
+        return
 
-    result = await dialog
-    if result:
+    try:
         with Database() as db:
             db.delete_specification(spec_id)
-        _refresh_specs()
-        ui.notify(f"СО ID={spec_id} удалена")
+    except sqlite3.IntegrityError:
+        ui.notify("Нельзя удалить: есть связанные ВОР", type="warning")
+        return
+
+    _refresh_specs(table)
+    ui.notify(f"СО ID={spec_id} удалена", type="info")
 
 
 # ============================================
@@ -125,19 +140,39 @@ async def _delete_spec(spec_id: int) -> None:
 def create_specs_tab() -> None:
     """Создать элементы вкладки «Спецификации».
 
-    Создаёт заголовок, панель кнопок и таблицу загруженных СО
+    Создаёт заголовок, панель кнопок, таблицу загруженных СО
+    и кнопки действий в строках («Открыть СО», «Удалить СО»)
     внутри текущего ui.tab_panel.
 
-    Замечание: выбранная СО не сохраняется в state.
-    Вкладка «Спецификации» — только просмотр/удаление списка.
-    Выбор СО для работы происходит на вкладках «Генерация ВОР»
-    и «Валидация».
+    «Открыть СО» сохраняет выбор в state (selected_spec) и
+    перезагружает страницу, чтобы select на вкладке «Генерация ВОР»
+    подхватил значение. «Удалить СО» спрашивает подтверждение.
 
     Кнопки «Загрузить из SharePoint» и «Загрузить из файла» —
     placeholder (реализация в этапе 3).
     """
     # Таблица (глобальная переменная для обновления)
     table: ui.table = ui.table(columns=[], rows=[])
+
+    # Диалог подтверждения (один раз, вне слота таблицы)
+    with ui.dialog() as dialog, ui.card():
+        label = ui.label()
+        with ui.row():
+            ui.button("Да", on_click=lambda: dialog.submit(True))
+            ui.button("Отмена", on_click=lambda: dialog.submit(False))
+
+    # Кнопки действий в строках таблицы (id строки приходит из JS)
+    with table.add_slot("body-cell-actions"), table.cell("actions"):
+        ui.button("Открыть СО").props("flat dense").on(
+            "click",
+            js_handler="() => emit(props.row.id)",
+            handler=lambda e: _open_spec(int(e.args)),
+        )
+        ui.button("Удалить СО", color="negative").props("flat dense").on(
+            "click",
+            js_handler="() => emit(props.row.id)",
+            handler=lambda e: _confirm_delete(int(e.args), table, dialog, label),
+        )
 
     # Заголовок
     ui.label("Спецификации").classes("text-h5 mt-4")

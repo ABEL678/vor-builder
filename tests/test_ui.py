@@ -53,7 +53,18 @@ class _FakeDB:
         self.save_feedback = MagicMock()
         self.mark_feedback_fixed = MagicMock()
         self.delete_feedback = MagicMock()
-        self._feedbacks: list[dict] = []
+        self.delete_specification = MagicMock(return_value=True)
+        self._feedbacks: list[dict] = [
+            {
+                "id": 5,
+                "vor_id": 1,
+                "severity": "critical",
+                "issue_text": "x",
+                "affected_rows": [12],
+                "status": "open",
+                "created_at": "2026-10-27T10:00:00",
+            }
+        ]
 
     def __enter__(self) -> _FakeDB:
         return self
@@ -71,7 +82,12 @@ class _FakeDB:
         return [dict(_VOR)]
 
     def list_feedback(self, vor_id=None, status=None) -> list[dict]:
-        return list(self._feedbacks)
+        rows = list(self._feedbacks)
+        if vor_id is not None:
+            rows = [fb for fb in rows if str(fb.get("vor_id")) == str(vor_id)]
+        if status is not None:
+            rows = [fb for fb in rows if fb.get("status") == status]
+        return rows
 
 
 def _fake_result(tmp_path: Path) -> PipelineResult:
@@ -350,7 +366,7 @@ async def test_feedback_save_requires_vor(user, monkeypatch):
 
 
 async def test_specs_tab_table_columns(user, monkeypatch):
-    """Таблица «Спецификации» имеет 7 колонок, «Обновить» не падает."""
+    """Таблица «Спецификации» имеет 8 колонок, «Обновить» не падает."""
     fake_db = _FakeDB()
     monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
     clear()
@@ -360,8 +376,24 @@ async def test_specs_tab_table_columns(user, monkeypatch):
     spec_table = next(
         t for t in tables if any(c.get("name") == "spec_code" for c in t.columns)
     )
-    assert len(spec_table.columns) == 7
+    assert len(spec_table.columns) == 8
 
     user.find(kind=ui.button, content="Обновить").click()
 
-    assert len(spec_table.columns) == 7
+    assert len(spec_table.columns) == 8
+
+
+async def test_specs_tab_delete_dialog(user, monkeypatch):
+    """«Удалить СО» → подтверждение → db.delete_specification."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Удалить СО").trigger("click", 1)
+
+    await user.should_see("Удалить СО ID=1?")
+    user.find(kind=ui.button, content="Да").click()
+
+    await user.should_see("СО ID=1 удалена")
+    fake_db.delete_specification.assert_called_once_with(1)
