@@ -8,6 +8,7 @@ from datetime import date
 import pytest
 
 from vor.db import Database
+from vor.models import Discipline, SpecItem, WorkItem
 
 
 @pytest.fixture
@@ -632,3 +633,147 @@ class TestCascade:
 # ============================================
 # КОНЕЦ ФАЙЛА
 # ============================================
+
+
+class TestItems:
+    """Тесты spec_items / vor_items / update (P0: хранение позиций)."""
+
+    def _make_spec(self, db: Database) -> int:
+        return db.save_specification(
+            spec_code="АТ-РД-ВК-С-00",
+            revision="РЕВ. 01",
+            revision_date=date(2026, 10, 15),
+            discipline="ВК",
+        )
+
+    def _make_vor(self, db: Database, spec_id: int) -> int:
+        return db.save_vor(spec_id=spec_id, revision="РЕВ. 01")
+
+    def _spec_items(self) -> list[SpecItem]:
+        return [
+            SpecItem(
+                row_id=1,
+                section="В1",
+                type_mark="Труба стальная DN50",
+                name="Труба",
+                unit="м",
+                quantity=10.0,
+                block="Трубопроводы",
+            ),
+            SpecItem(
+                row_id=2,
+                section="В1",
+                type_mark="Кран шаровой DN50",
+                name="Кран",
+                unit="шт.",
+                quantity=2.0,
+                block="Арматура и КИП",
+            ),
+        ]
+
+    def _vor_items(self) -> list[WorkItem]:
+        return [
+            WorkItem(
+                source_row_ids=[1],
+                discipline=Discipline.ВК,
+                block="Трубопроводы",
+                system="В1",
+                work_name="Монтаж трубы DN50",
+                unit="м",
+                quantity=10.0,
+            ),
+            WorkItem(
+                source_row_ids=[2],
+                discipline=Discipline.ВК,
+                block="Арматура и КИП",
+                system="В1",
+                work_name="Установка крана DN50",
+                unit="шт.",
+                quantity=2.0,
+            ),
+        ]
+
+    def test_save_get_spec_items(self, db: Database):
+        """save_spec_items заменяет позиции, get_spec_items — ORDER BY idx."""
+        spec_id = self._make_spec(db)
+
+        assert db.save_spec_items(spec_id, self._spec_items()) == 2
+        items = db.get_spec_items(spec_id)
+        assert [item["row_id"] for item in items] == [1, 2]
+        assert items[0]["type_mark"] == "Труба стальная DN50"
+        assert items[0]["quantity"] == 10.0
+
+        assert db.save_spec_items(spec_id, self._spec_items()[:1]) == 1
+        assert len(db.get_spec_items(spec_id)) == 1
+
+    def test_save_get_vor_items(self, db: Database):
+        """save_vor_items/get_vor_items: JSON source_row_ids и bool-флаги."""
+        spec_id = self._make_spec(db)
+        vor_id = self._make_vor(db, spec_id)
+
+        assert db.save_vor_items(vor_id, self._vor_items()) == 2
+        items = db.get_vor_items(vor_id)
+
+        assert [item["idx"] for item in items] == [0, 1]
+        assert items[0]["source_row_ids"] == [1]
+        assert items[0]["work_name"] == "Монтаж трубы DN50"
+        assert items[0]["is_pnr"] is False
+
+    def test_update_specification(self, db: Database):
+        """update_specification меняет ревизию/статус/count."""
+        spec_id = self._make_spec(db)
+
+        assert db.update_specification(
+            spec_id,
+            revision="РЕВ. 02",
+            status="approved",
+            position_count=42,
+        )
+        spec = db.get_specification(spec_id)
+        assert spec is not None
+        assert spec["revision"] == "РЕВ. 02"
+        assert spec["status"] == "approved"
+        assert spec["parsed_data"]["count"] == 42
+
+        assert db.update_specification(9999, status="approved") is False
+
+    def test_update_vor_document(self, db: Database):
+        """update_vor_document меняет revision/metrics/output_file."""
+        spec_id = self._make_spec(db)
+        vor_id = self._make_vor(db, spec_id)
+
+        assert db.update_vor_document(
+            vor_id,
+            positions=1450,
+            errors=14,
+            output_file="data/output/new.xlsx",
+        )
+        vor = db.get_vor(vor_id)
+        assert vor is not None
+        assert vor["output_file"] == "data/output/new.xlsx"
+        assert vor["metrics"]["work_items_count"] == 1450
+        assert vor["metrics"]["errors_count"] == 14
+
+        assert db.update_vor_document(9999, positions=0) is False
+
+    def test_delete_vor_cascade_with_items(self, db: Database):
+        """delete_vor_cascade удаляет и vor_items."""
+        spec_id = self._make_spec(db)
+        vor_id = self._make_vor(db, spec_id)
+        db.save_vor_items(vor_id, self._vor_items())
+
+        assert db.delete_vor_cascade(vor_id) is True
+        assert db.get_vor(vor_id) is None
+        assert db.get_vor_items(vor_id) == []
+
+    def test_delete_specification_cascade_with_items(self, db: Database):
+        """delete_specification_cascade удаляет spec_items и vor_items."""
+        spec_id = self._make_spec(db)
+        vor_id = self._make_vor(db, spec_id)
+        db.save_spec_items(spec_id, self._spec_items())
+        db.save_vor_items(vor_id, self._vor_items())
+
+        assert db.delete_specification_cascade(spec_id) is True
+        assert db.get_specification(spec_id) is None
+        assert db.get_spec_items(spec_id) == []
+        assert db.get_vor_items(vor_id) == []

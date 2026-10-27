@@ -31,6 +31,7 @@ from typing import Any
 from loguru import logger
 
 from vor.config import settings
+from vor.models import SpecItem, WorkItem
 
 # DDL-схема (создаётся при первом подключении)
 DDL = """
@@ -131,6 +132,50 @@ CREATE INDEX IF NOT EXISTS idx_refs_type
     ON references_(ref_type, discipline);
 CREATE INDEX IF NOT EXISTS idx_llm_hash
     ON llm_cache(input_hash);
+
+-- Позиции СО (сырые строки спецификации)
+CREATE TABLE IF NOT EXISTS spec_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    spec_id INTEGER NOT NULL REFERENCES specifications(id)
+        ON DELETE CASCADE,
+    idx INTEGER NOT NULL,
+    row_id INTEGER,
+    section TEXT,
+    code TEXT,
+    type_mark TEXT,
+    name TEXT,
+    unit TEXT,
+    quantity REAL,
+    note TEXT,
+    block TEXT,
+    material TEXT,
+    diameter INTEGER,
+    category TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_spec_items_spec_id
+    ON spec_items(spec_id);
+
+-- Позиции ВОР (сформированные WorkItem)
+CREATE TABLE IF NOT EXISTS vor_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    vor_id INTEGER NOT NULL REFERENCES vor_documents(id)
+        ON DELETE CASCADE,
+    idx INTEGER NOT NULL,
+    system TEXT,
+    block TEXT,
+    work_type TEXT,
+    work_name TEXT,
+    unit TEXT,
+    quantity REAL,
+    source_row_ids TEXT,
+    type_mark TEXT,
+    material TEXT,
+    diameter INTEGER,
+    is_pnr INTEGER DEFAULT 0,
+    is_complex INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_vor_items_vor_id
+    ON vor_items(vor_id);
 """
 
 
@@ -442,6 +487,298 @@ class Database:
         ).fetchall()
         return [self._row_to_dict(r) for r in rows]
 
+    # ========================================
+    # SPEC_ITEMS
+    # ========================================
+
+    def save_spec_items(self, spec_id: int, items: list[SpecItem]) -> int:
+        """Сохранить позиции СО (заменяет прежние).
+
+        Args:
+            spec_id: ID спецификации.
+            items: Позиции из парсера.
+
+        Returns:
+            Количество сохранённых позиций.
+        """
+        rows = [
+            (
+                spec_id,
+                idx,
+                item.row_id,
+                item.section,
+                item.code,
+                item.type_mark,
+                item.name,
+                item.unit,
+                item.quantity,
+                item.note,
+                item.block,
+                item.material,
+                item.diameter,
+                item.category,
+            )
+            for idx, item in enumerate(items)
+        ]
+        with self._conn:
+            self._conn.execute("DELETE FROM spec_items WHERE spec_id = ?", (spec_id,))
+            self._conn.executemany(
+                """
+                INSERT INTO spec_items
+                    (spec_id, idx, row_id, section, code, type_mark, name,
+                     unit, quantity, note, block, material, diameter, category)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows,
+            )
+        return len(rows)
+
+    def get_spec_items(self, spec_id: int) -> list[dict[str, Any]]:
+        """Получить позиции СО.
+
+        Args:
+            spec_id: ID спецификации.
+
+        Returns:
+            Список словарей (ORDER BY idx).
+        """
+        rows = self._conn.execute(
+            "SELECT * FROM spec_items WHERE spec_id = ? ORDER BY idx",
+            (spec_id,),
+        ).fetchall()
+        return [self._row_to_dict(row) for row in rows]
+
+    def delete_spec_items(self, spec_id: int) -> bool:
+        """Удалить позиции СО.
+
+        Args:
+            spec_id: ID спецификации.
+
+        Returns:
+            True, если что-то удалено.
+        """
+        cursor = self._conn.execute(
+            "DELETE FROM spec_items WHERE spec_id = ?", (spec_id,)
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    # ========================================
+    # VOR_ITEMS
+    # ========================================
+
+    def save_vor_items(self, vor_id: int, items: list[WorkItem]) -> int:
+        """Сохранить позиции ВОР (заменяет прежние).
+
+        Args:
+            vor_id: ID ВОР.
+            items: Позиции WorkItem.
+
+        Returns:
+            Количество сохранённых позиций.
+        """
+        rows = [
+            (
+                vor_id,
+                idx,
+                item.system,
+                item.block,
+                (
+                    str(item.work_type.value)
+                    if hasattr(item.work_type, "value")
+                    else str(item.work_type)
+                ),
+                item.work_name,
+                item.unit,
+                item.quantity,
+                json.dumps(item.source_row_ids),
+                item.type_mark,
+                item.material,
+                item.diameter,
+                1 if item.is_pnr else 0,
+                1 if item.is_complex else 0,
+            )
+            for idx, item in enumerate(items)
+        ]
+        with self._conn:
+            self._conn.execute("DELETE FROM vor_items WHERE vor_id = ?", (vor_id,))
+            self._conn.executemany(
+                """
+                INSERT INTO vor_items
+                    (vor_id, idx, system, block, work_type, work_name, unit,
+                     quantity, source_row_ids, type_mark, material, diameter,
+                     is_pnr, is_complex)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows,
+            )
+        return len(rows)
+
+    def get_vor_items(self, vor_id: int) -> list[dict[str, Any]]:
+        """Получить позиции ВОР.
+
+        Args:
+            vor_id: ID ВОР.
+
+        Returns:
+            Список словарей (ORDER BY idx); source_row_ids — list.
+        """
+        rows = self._conn.execute(
+            "SELECT * FROM vor_items WHERE vor_id = ? ORDER BY idx",
+            (vor_id,),
+        ).fetchall()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            data = self._row_to_dict(row)
+            with contextlib.suppress(json.JSONDecodeError, TypeError):
+                data["source_row_ids"] = json.loads(data.get("source_row_ids") or "[]")
+            data["is_pnr"] = bool(data.get("is_pnr"))
+            data["is_complex"] = bool(data.get("is_complex"))
+            result.append(data)
+        return result
+
+    def delete_vor_items(self, vor_id: int) -> bool:
+        """Удалить позиции ВОР.
+
+        Args:
+            vor_id: ID ВОР.
+
+        Returns:
+            True, если что-то удалено.
+        """
+        cursor = self._conn.execute("DELETE FROM vor_items WHERE vor_id = ?", (vor_id,))
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    # ========================================
+    # UPDATE
+    # ========================================
+
+    def update_specification(
+        self,
+        spec_id: int,
+        *,
+        revision: str | None = None,
+        revision_date: Any = None,
+        discipline: str | None = None,
+        status: str | None = None,
+        position_count: int | None = None,
+    ) -> bool:
+        """Обновить поля спецификации.
+
+        Args:
+            spec_id: ID спецификации.
+            revision: Новая ревизия.
+            revision_date: Новая дата ревизии.
+            discipline: Новая дисциплина.
+            status: Новый статус.
+            position_count: Количество позиций (parsed_data["count"]).
+
+        Returns:
+            True, если запись обновлена.
+        """
+        current = self.get_specification(spec_id)
+        if current is None:
+            return False
+
+        fields: list[str] = []
+        values: list[Any] = []
+        if revision is not None:
+            fields.append("revision = ?")
+            values.append(revision)
+        if revision_date is not None:
+            fields.append("revision_date = ?")
+            values.append(
+                revision_date.isoformat()
+                if hasattr(revision_date, "isoformat")
+                else str(revision_date)
+            )
+        if discipline is not None:
+            fields.append("discipline = ?")
+            values.append(discipline)
+        if status is not None:
+            fields.append("status = ?")
+            values.append(status)
+        if position_count is not None:
+            parsed = current.get("parsed_data") or {}
+            if not isinstance(parsed, dict):
+                parsed = {}
+            parsed["count"] = position_count
+            fields.append("parsed_data = ?")
+            values.append(json.dumps(parsed, ensure_ascii=False))
+
+        if not fields:
+            return False
+
+        fields.append("updated_at = CURRENT_TIMESTAMP")
+        values.append(spec_id)
+        cursor = self._conn.execute(
+            f"UPDATE specifications SET {', '.join(fields)} WHERE id = ?",
+            values,
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
+    def update_vor_document(
+        self,
+        vor_id: int,
+        *,
+        revision: str | None = None,
+        date: Any = None,
+        positions: int | None = None,
+        errors: int | None = None,
+        output_file: str | None = None,
+    ) -> bool:
+        """Обновить поля ВОР.
+
+        Args:
+            vor_id: ID ВОР.
+            revision: Новая ревизия.
+            date: Новая дата.
+            positions: Количество позиций (metrics).
+            errors: Количество ошибок (metrics).
+            output_file: Путь к xlsx.
+
+        Returns:
+            True, если запись обновлена.
+        """
+        current = self.get_vor(vor_id)
+        if current is None:
+            return False
+
+        fields: list[str] = []
+        values: list[Any] = []
+        if revision is not None:
+            fields.append("revision = ?")
+            values.append(revision)
+        if date is not None:
+            fields.append("revision_date = ?")
+            values.append(date.isoformat() if hasattr(date, "isoformat") else str(date))
+        if output_file is not None:
+            fields.append("output_file = ?")
+            values.append(str(output_file))
+        if positions is not None or errors is not None:
+            metrics = current.get("metrics") or {}
+            if not isinstance(metrics, dict):
+                metrics = {}
+            if positions is not None:
+                metrics["work_items_count"] = positions
+            if errors is not None:
+                metrics["errors_count"] = errors
+            fields.append("metrics = ?")
+            values.append(json.dumps(metrics, ensure_ascii=False))
+
+        if not fields:
+            return False
+
+        values.append(vor_id)
+        cursor = self._conn.execute(
+            f"UPDATE vor_documents SET {', '.join(fields)} WHERE id = ?",
+            values,
+        )
+        self._conn.commit()
+        return cursor.rowcount > 0
+
     def update_vor_status(self, vor_id: int, status: str) -> bool:
         """Обновить статус ВОР.
 
@@ -495,6 +832,7 @@ class Database:
             self._conn.execute(
                 "DELETE FROM vor_traceability WHERE vor_id = ?", (vor_id,)
             )
+            self._conn.execute("DELETE FROM vor_items WHERE vor_id = ?", (vor_id,))
             cursor = self._conn.execute(
                 "DELETE FROM vor_documents WHERE id = ?", (vor_id,)
             )
@@ -510,6 +848,7 @@ class Database:
             True, если СО удалена.
         """
         with self._conn:
+            self._conn.execute("DELETE FROM spec_items WHERE spec_id = ?", (spec_id,))
             vor_ids = [
                 row["id"]
                 for row in self._conn.execute(
@@ -523,6 +862,7 @@ class Database:
                 self._conn.execute(
                     "DELETE FROM vor_traceability WHERE vor_id = ?", (vor_id,)
                 )
+                self._conn.execute("DELETE FROM vor_items WHERE vor_id = ?", (vor_id,))
                 self._conn.execute("DELETE FROM vor_documents WHERE id = ?", (vor_id,))
             cursor = self._conn.execute(
                 "DELETE FROM specifications WHERE id = ?", (spec_id,)
