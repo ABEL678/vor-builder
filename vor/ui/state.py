@@ -5,6 +5,7 @@
 - Выбранная ВОР (selected_vor).
 - Тип генератора (generator_type).
 - Путь к выходному xlsx (output_path).
+- Позиции ВОР после генерации (work_items, JSON list[dict]).
 
 Fallback: при недоступности app.storage.user (вне NiceGUI-контекста)
 значения хранятся в модульном dict _fallback.
@@ -12,6 +13,7 @@ Fallback: при недоступности app.storage.user (вне NiceGUI-к�
 Приведение типов:
 - selected_spec / selected_vor: int (публичный API) ↔ str (storage).
 - generator_type: str как есть.
+- work_items: list[WorkItem] (публичный API) → list[dict] (JSON).
 
 Этап: 2.6
 """
@@ -24,6 +26,8 @@ from typing import Any
 
 from nicegui import app
 
+from vor.models import WorkItem
+
 # ============================================
 # КОНСТАНТЫ-КЛЮЧИ
 # ============================================
@@ -32,6 +36,7 @@ KEY_SELECTED_SPEC = "selected_spec"
 KEY_SELECTED_VOR = "selected_vor"
 KEY_GENERATOR_TYPE = "generator_type"
 KEY_OUTPUT_PATH = "output_path"
+KEY_WORK_ITEMS = "work_items"
 
 # ============================================
 # FALLBACK STORAGE
@@ -192,6 +197,31 @@ def save_output_path(path: str | Path | None) -> None:
         path: Путь к файлу или None (сбросить).
     """
     _set(KEY_OUTPUT_PATH, str(path) if path is not None else None)
+
+
+def get_work_items() -> list[dict] | None:
+    """Восстановить позиции ВОР после генерации.
+
+    Returns:
+        Список словарей (JSON) или None, если генерации не было.
+    """
+    value = _get(KEY_WORK_ITEMS)
+    return list(value) if value else None
+
+
+def save_work_items(items: list[WorkItem] | None) -> None:
+    """Сохранить позиции ВОР после генерации.
+
+    Сохраняется list[dict] в JSON-режиме (StrEnum → str),
+    чтобы значение было сериализуемо в app.storage.user.
+
+    Args:
+        items: Список WorkItem или None (сбросить).
+    """
+    if items:
+        _set(KEY_WORK_ITEMS, [item.model_dump(mode="json") for item in items])
+    else:
+        _set(KEY_WORK_ITEMS, None)
 
 
 def clear() -> None:

@@ -11,23 +11,27 @@
 
 import pytest
 
+from vor.models import Discipline, WorkItem
 from vor.ui import state as state_mod
 from vor.ui.state import (
     KEY_GENERATOR_TYPE,
     KEY_OUTPUT_PATH,
     KEY_SELECTED_SPEC,
     KEY_SELECTED_VOR,
+    KEY_WORK_ITEMS,
     clear,
     get_generator_type,
     get_output_path,
     get_selected_spec,
     get_selected_vor,
+    get_work_items,
     is_restoring,
     safe_set,
     save_generator_type,
     save_output_path,
     save_selected_spec,
     save_selected_vor,
+    save_work_items,
 )
 
 
@@ -92,6 +96,36 @@ def test_output_path_clear():
     save_output_path("data/output/ВОР-Х.xlsx")
     save_output_path(None)
     assert get_output_path() is None
+
+
+def _make_work_item() -> WorkItem:
+    """Создать WorkItem для тестов state."""
+    return WorkItem(
+        source_row_ids=[1, 2],
+        discipline=Discipline.ВК,
+        block="Трубопроводы",
+        system="В1",
+        work_name="Монтаж трубы DN50",
+        unit="м",
+        quantity=10.0,
+    )
+
+
+def test_work_items_roundtrip():
+    """save_work_items → get_work_items возвращает JSON-словари."""
+    save_work_items([_make_work_item()])
+    items = get_work_items()
+    assert items is not None
+    assert len(items) == 1
+    assert items[0]["discipline"] == "ВК"
+    assert items[0]["work_name"] == "Монтаж трубы DN50"
+
+
+def test_work_items_clear():
+    """save_work_items(None) сбрасывает сохранённые позиции."""
+    save_work_items([_make_work_item()])
+    save_work_items(None)
+    assert get_work_items() is None
 
 
 def test_fallback_stores_values_when_storage_unavailable(monkeypatch):
@@ -166,3 +200,4 @@ def test_keys_are_constants():
     assert KEY_SELECTED_VOR
     assert KEY_GENERATOR_TYPE
     assert KEY_OUTPUT_PATH == "output_path"
+    assert KEY_WORK_ITEMS == "work_items"
