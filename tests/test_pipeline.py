@@ -152,6 +152,34 @@ def test_pipeline_sheet_name_by_discipline(
     assert wb.sheetnames == ["ВК", "Сопроводительная записка"]
 
 
+def test_output_filename_from_spec_code(
+    tmp_path: Path, mock_work_items: list[WorkItem], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Без output_path имя файла = ВОР-<spec_code>.xlsx."""
+    monkeypatch.chdir(tmp_path)
+    mock_spec_file = tmp_path / "АТ-РД-ВК-С-00-СО12.xlsx"
+    mock_spec_file.touch()
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[MagicMock()]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            output_path=None,
+            db_path=None,
+        )
+
+    assert result.output_path is not None
+    assert result.output_path.name == "ВОР-АТ-РД-ВК-С-00-СО12.xlsx"
+    assert result.output_path.exists()
+
+
 def test_pipeline_empty_items(tmp_path: Path) -> None:
     """Пустой список → пустой Excel."""
     mock_spec_file = tmp_path / "СО_ВК.xlsx"

@@ -187,9 +187,9 @@ def generate_vor(
     revision = revision or "РЕВ. 00"
     revision_date = revision_date or date.today()
 
-    # Auto output_path
+    # Auto output_path: ВОР-<spec_code>.xlsx
     if output_path is None:
-        output_path = Path("data/output") / f"ВОР_{discipline}.xlsx"
+        output_path = Path("data/output") / f"ВОР-{spec_code}.xlsx"
     output_path = Path(output_path)
 
     metrics: dict = {}
