@@ -397,3 +397,35 @@ async def test_specs_tab_delete_dialog(user, monkeypatch):
 
     await user.should_see("СО ID=1 удалена")
     fake_db.delete_specification.assert_called_once_with(1)
+
+
+async def test_feedback_tab_mark_fixed(user, monkeypatch):
+    """«Отметить» → db.mark_feedback_fixed и обновление таблицы."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    with user:
+        feedback._vor_select.value = "1"
+
+    user.find(kind=ui.button, content="Отметить").trigger("click", 5)
+
+    await user.should_see("Отмечено исправленным")
+    fake_db.mark_feedback_fixed.assert_called_once_with(5)
+
+
+async def test_feedback_tab_delete(user, monkeypatch):
+    """«Удалить замечание» → db.delete_feedback и обновление таблицы."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    with user:
+        feedback._vor_select.value = "1"
+
+    user.find(kind=ui.button, content="Удалить замечание").trigger("click", 5)
+
+    await user.should_see("Удалено")
+    fake_db.delete_feedback.assert_called_once_with(5)
