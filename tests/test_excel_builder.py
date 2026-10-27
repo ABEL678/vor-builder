@@ -238,11 +238,87 @@ def test_build_note_sheet(tmp_path: Path, sample_items: list[WorkItem]) -> None:
     assert "Сопроводительная записка" in wb.sheetnames
     ws_note = wb["Сопроводительная записка"]
 
-    assert ws_note.cell(row=1, column=1).value == "Сопроводительная записка к ВОР"
+    assert "Сопроводительная записка" in ws_note.cell(row=1, column=1).value
     assert ws_note.cell(row=3, column=1).value == "Шифр РД"
     assert ws_note.cell(row=3, column=2).value == "АТ-РД-ВК-С-00-СО12"
     assert ws_note.cell(row=4, column=2).value == "РЕВ. 00"
     assert ws_note.cell(row=6, column=2).value == "ВК"
+    assert ws_note.cell(row=10, column=1).value == "Как сформирована ведомость"
+
+
+def test_note_sheet_is_human_readable(
+    tmp_path: Path, sample_items: list[WorkItem]
+) -> None:
+    """Записка — человеческим языком, без кодов правил."""
+    output = tmp_path / "note_human.xlsx"
+    build_vor(
+        sample_items,
+        "АТ-РД-ВК-С-00-СО12",
+        "РЕВ. 00",
+        "2026-10-07",
+        output,
+        discipline="ВК",
+        templates_version="1.0",
+    )
+
+    wb = load_workbook(output)
+    ws_note = wb["Сопроводительная записка"]
+    values = [
+        str(cell.value)
+        for row in ws_note.iter_rows()
+        for cell in row
+        if cell.value is not None
+    ]
+    text = " | ".join(values)
+
+    assert "Как сформирована ведомость" in text
+    assert "замечание №3" in text
+    assert "Арматура и КИП" in text
+    assert "VER-" not in text
+    assert "GEN-" not in text
+
+
+def test_note_sheet_human_block_names(tmp_path: Path) -> None:
+    """Названия блоков в записке — человеческие."""
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводная арматура",
+            system="В1",
+            work_name="Установка крана DN50",
+            unit="шт.",
+            quantity=2.0,
+            work_type=WorkType.INSTALLATION,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Тепловая изоляция",
+            system="В1",
+            work_name="Изоляция трубопровода DN50",
+            unit="м.п.",
+            quantity=5.0,
+            work_type=WorkType.MONTAGE,
+        ),
+    ]
+
+    output = tmp_path / "note_blocks.xlsx"
+    build_vor(items, "CODE", "РЕВ. 01", "2026-10-07", output, discipline="ВК")
+
+    wb = load_workbook(output)
+    ws_note = wb["Сопроводительная записка"]
+    values = {
+        str(cell.value)
+        for row in ws_note.iter_rows()
+        for cell in row
+        if cell.value is not None
+    }
+
+    assert "Арматура и КИП" in values
+    assert "Тепловая изоляция трубопроводов" in values
+    assert "Трубопроводная арматура" not in values
+    assert "Тепловая изоляция" not in values
 
 
 def test_build_no_merged_cells(
