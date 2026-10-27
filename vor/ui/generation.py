@@ -129,7 +129,6 @@ _aggrid: ui.aggrid | None = None
 _status_label: ui.label | None = None
 _spec_select: ui.select | None = None
 _header_table: ui.table | None = None
-_vor_select: ui.select | None = None
 _system_select: ui.select | None = None
 _count_label: ui.label | None = None
 _download_button: ui.button | None = None
@@ -169,13 +168,12 @@ def _refresh_vor_list(selected_id: Any = None) -> None:
     Args:
         selected_id: ID ВОР для выбора после обновления (или None).
     """
-    if _vor_select is None or _header_table is None:
+    if _header_table is None:
         return
 
     with Database() as db:
         vors = db.list_vor_documents()
         specs = {s["id"]: s for s in db.list_specifications()}
-        options: dict[str, str] = {}
         rows: list[dict[str, Any]] = []
         files: dict[int, str] = {}
         for vor in vors:
@@ -186,9 +184,6 @@ def _refresh_vor_list(selected_id: Any = None) -> None:
                 metrics = {}
             spec = specs.get(vor["spec_id"], {})
             created = str(vor.get("created_at") or "")[:10]
-            options[str(vor["id"])] = (
-                f"{vor['spec_code']} ({vor['revision']}, {created})"
-            )
             rows.append(
                 {
                     "id": vor["id"],
@@ -202,8 +197,6 @@ def _refresh_vor_list(selected_id: Any = None) -> None:
                 }
             )
 
-    _vor_select.options = options
-    _vor_select.update()
     _header_table.rows = rows
     _header_table.update()
 
@@ -215,9 +208,12 @@ def _refresh_vor_list(selected_id: Any = None) -> None:
                     selected_id = vor_id
                     break
 
-    if selected_id is not None and str(selected_id) in options:
-        safe_set(_vor_select, str(selected_id))
-        _load_vor_positions(selected_id, notify_missing=False)
+    if selected_id is not None:
+        row = next((r for r in rows if r["id"] == selected_id), None)
+        if row is not None:
+            _header_table.selected = [row]
+            _header_table.update()
+            _load_vor_positions(selected_id, notify_missing=False)
 
 
 def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
@@ -269,17 +265,6 @@ def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
         ui.notify("Позиции доступны только для последней генерации", type="info")
 
 
-def _on_vor_select(e) -> None:
-    """Обработать выбор ВОР в ui.select.
-
-    Args:
-        e: Событие ui.select (e.value — ID ВОР).
-    """
-    if is_restoring():
-        return
-    _load_vor_positions(e.value)
-
-
 def _on_header_select(e) -> None:
     """Обработать выбор строки в таблице-шапке ВОР.
 
@@ -288,10 +273,7 @@ def _on_header_select(e) -> None:
     """
     if is_restoring() or not e.selection:
         return
-    vor_id = e.selection[0]["id"]
-    if _vor_select is not None:
-        safe_set(_vor_select, str(vor_id))
-    _load_vor_positions(vor_id)
+    _load_vor_positions(e.selection[0]["id"])
 
 
 def _on_system_filter(value: Any) -> None:
@@ -526,18 +508,24 @@ def create_generation_tab() -> None:
     global _aggrid, _status_label, _download_button, _rebuild_button
     global _progress_bar, _progress_label
     global _spec_select, _work_items
-    global _header_table, _system_select, _last_spec, _vor_select
+    global _header_table, _system_select, _last_spec
     # Заголовок
     ui.label("Генерация ВОР").classes("text-h5 mt-4")
 
-    # Выбор ВОР (сверху)
-    _vor_select = ui.select(
+    # Выбор СО для новой генерации
+    spec_select = ui.select(
         options={},
-        label="ВОР",
-        on_change=_on_vor_select,
+        label="СО для новой генерации",
     ).classes("w-1/2")
+    _spec_select = spec_select
+    spec_select.on_value_change(_on_spec_change)
 
-    # Таблица-шапка — перечень ВОР
+    ui.button(
+        "Сгенерировать",
+        on_click=lambda: _generate_vor(spec_select.value, "template"),
+    )
+
+    # Таблица-шапка — перечень ВОР (выбор строки)
     _header_table = (
         ui.table(
             columns=[
@@ -565,22 +553,7 @@ def create_generation_tab() -> None:
         )
         .props('flat bordered dense no-data-label="ВОР ещё не сформирована"')
         .classes("text-base")
-    )
-
-    ui.separator()
-
-    # Выбор СО для новой генерации
-    ui.label("СО для новой генерации")
-    spec_select = ui.select(
-        options={},
-    ).classes("w-1/2")
-    _spec_select = spec_select
-    spec_select.on_value_change(_on_spec_change)
-
-    # Кнопка «Сгенерировать»
-    ui.button(
-        "Сгенерировать",
-        on_click=lambda: _generate_vor(spec_select.value, "template"),
+        .style("min-height: 200px;")
     )
 
     # Прогресс-бар (постоянный: не удаляется вместе с карточкой)

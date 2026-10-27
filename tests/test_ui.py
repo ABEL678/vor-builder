@@ -340,7 +340,7 @@ async def test_generation_tab_spinner_removed(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
@@ -527,7 +527,7 @@ async def test_generation_progress_bar(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
@@ -552,7 +552,7 @@ async def test_generation_aggrid_editable(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
@@ -586,7 +586,7 @@ async def test_generation_cell_edit_and_rebuild(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
@@ -619,7 +619,7 @@ async def test_generation_cell_edit_rejects_negative_quantity(
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
@@ -927,7 +927,7 @@ async def test_open_spec_restores_select(user, monkeypatch):
     save_selected_spec(1)
     await user.open("/")
 
-    assert _selects(user)[2].value == "1"
+    assert _selects(user)[1].value == "1"
     assert _selects(user)[0].value == "1"
 
 
@@ -958,7 +958,7 @@ async def test_generation_writes_to_db(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
@@ -994,7 +994,7 @@ async def test_generation_restores_grid_after_reload(user, tmp_path, monkeypatch
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
@@ -1071,18 +1071,32 @@ async def test_position_count_in_header(user, monkeypatch):
     assert row["errors"] == 1
 
 
-async def test_vor_select_at_top(user, monkeypatch):
-    """Сверху вкладки есть ui.select «ВОР» со всеми ВОР."""
+async def test_no_vor_select_at_top(user, monkeypatch):
+    """Отдельного ui.select «ВОР» больше нет — выбор только в таблице."""
     fake_db = _FakeDB()
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
     clear()
 
     await user.open("/")
 
-    vor_select = next(
-        s for s in user.find(kind=ui.select).elements if s.props.get("label") == "ВОР"
+    labels = [s.props.get("label") for s in user.find(kind=ui.select).elements]
+    assert "ВОР" not in labels
+
+
+async def test_spec_select_for_generation(user, monkeypatch):
+    """Сверху — ui.select «СО для новой генерации»."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+
+    spec_select = next(
+        s
+        for s in user.find(kind=ui.select).elements
+        if s.props.get("label") == "СО для новой генерации"
     )
-    assert set(vor_select.options) == {"1", "2", "37"}
+    assert "1" in spec_select.options
 
 
 async def test_aggrid_no_spec_code_column(user, monkeypatch):
@@ -1124,7 +1138,7 @@ async def test_vor_row_click_loads_positions(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
@@ -1143,39 +1157,36 @@ async def test_vor_row_click_loads_positions(user, tmp_path, monkeypatch):
     assert grid.options["rowData"][0]["system"] == "В1"
 
 
-async def test_vor_select_loads_positions(user, tmp_path, monkeypatch):
-    """Выбор ВОР в ui.select загружает позиции последней генерации."""
+async def test_header_table_bigger(user, monkeypatch):
+    """Таблица-шапка крупнее (text-base + min-height)."""
     fake_db = _FakeDB()
-    fake_db.get_vor = lambda vor_id: {
-        "id": int(vor_id),
-        "output_file": str(tmp_path / "ВОР.xlsx"),
-        "metrics": {"work_items_count": 2, "errors_count": 0},
-    }
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(
-        generation,
-        "generate_vor",
-        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
-    )
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
-    with user:
-        select.value = "1"
 
-    user.find(kind=ui.button, content="Сгенерировать").click()
-    await user.should_see("Готово: 2 позиций")
+    header = _header_table(user)
+    assert "text-base" in header.classes
+    assert "200px" in header.style.get("min-height", "")
 
-    generation._work_items = None
-    vor_select = next(
-        s for s in user.find(kind=ui.select).elements if s.props.get("label") == "ВОР"
+
+async def test_header_selection_without_positions_notifies(user, monkeypatch):
+    """Выбор исторической ВОР без позиций показывает уведомление."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+
+    header = _header_table(user)
+    row = next(r for r in header.rows if r["id"] == 1)
+    user.find(kind=ui.table).trigger(
+        "selection", {"added": True, "rows": [row], "keys": [1]}
     )
-    with user:
-        vor_select.value = "37"
 
+    await user.should_see("Позиции доступны только для последней генерации")
     grid = next(iter(user.find(kind=ui.aggrid).elements))
-    assert len(grid.options["rowData"]) == 2
+    assert grid.options["rowData"] == []
 
 
 async def test_system_select(user, tmp_path, monkeypatch):
@@ -1190,14 +1201,14 @@ async def test_system_select(user, tmp_path, monkeypatch):
     clear()
 
     await user.open("/")
-    select = _selects(user)[2]
+    select = _selects(user)[1]
     with user:
         select.value = "1"
 
     user.find(kind=ui.button, content="Сгенерировать").click()
     await user.should_see("Готово: 2 позиций")
 
-    system_select = _selects(user)[3]
+    system_select = _selects(user)[2]
     assert system_select.props.get("label") == "Система"
     assert list(system_select.options) == ["Все", "В1"]
 
@@ -1245,21 +1256,57 @@ async def test_header_table_columns(user, monkeypatch):
     ]
 
 
-async def test_header_selection_updates_vor_select(user, monkeypatch):
-    """Выбор строки в шапке синхронизирует ui.select «ВОР»."""
+async def test_header_table_selected_after_reload(user, tmp_path, monkeypatch):
+    """После reload выбранная строка шапки соответствует последней ВОР."""
+    fake_db = _FakeDB()
+    fake_db.get_vor = lambda vor_id: {
+        "id": int(vor_id),
+        "output_file": (str(tmp_path / "ВОР.xlsx") if str(vor_id) == "37" else ""),
+        "metrics": {"work_items_count": 2, "errors_count": 0},
+    }
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[1]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+    await user.should_see("Готово: 2 позиций")
+
+    generation._work_items = None
+    await user.open("/")
+
+    header = _header_table(user)
+    assert [r["id"] for r in header.selected] == [37]
+
+
+async def test_order_spec_header_grid(user, monkeypatch):
+    """Порядок: select СО → шапка ВОР → AG Grid позиций."""
     fake_db = _FakeDB()
     monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
     clear()
 
     await user.open("/")
 
+    spec_select = next(
+        s
+        for s in user.find(kind=ui.select).elements
+        if s.props.get("label") == "СО для новой генерации"
+    )
     header = _header_table(user)
-    row = next(r for r in header.rows if r["id"] == 37)
-    user.find(kind=ui.table).trigger(
-        "selection", {"added": True, "rows": [row], "keys": [37]}
-    )
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
 
-    vor_select = next(
-        s for s in user.find(kind=ui.select).elements if s.props.get("label") == "ВОР"
-    )
-    assert vor_select.value == "37"
+    assert spec_select.id < header.id < grid.id
+
+
+async def test_positions_title(user):
+    """Над позициями — заголовок «Ведомость объёмов работ (ВОР)»."""
+    await user.open("/")
+    await user.should_see("Ведомость объёмов работ (ВОР)")
