@@ -4,6 +4,7 @@
 - Выбранная спецификация (selected_spec).
 - Выбранная ВОР (selected_vor).
 - Тип генератора (generator_type).
+- Путь к выходному xlsx (output_path).
 
 Fallback: при недоступности app.storage.user (вне NiceGUI-контекста)
 значения хранятся в модульном dict _fallback.
@@ -18,6 +19,7 @@ Fallback: при недоступности app.storage.user (вне NiceGUI-к�
 from __future__ import annotations
 
 import contextlib
+from pathlib import Path
 from typing import Any
 
 from nicegui import app
@@ -29,6 +31,7 @@ from nicegui import app
 KEY_SELECTED_SPEC = "selected_spec"
 KEY_SELECTED_VOR = "selected_vor"
 KEY_GENERATOR_TYPE = "generator_type"
+KEY_OUTPUT_PATH = "output_path"
 
 # ============================================
 # FALLBACK STORAGE
@@ -170,6 +173,25 @@ def save_generator_type(generator_type: str) -> None:
         generator_type: Тип генератора ("template" | "hybrid").
     """
     _set(KEY_GENERATOR_TYPE, generator_type)
+
+
+def get_output_path() -> str | None:
+    """Восстановить путь к сгенерированному xlsx.
+
+    Returns:
+        Путь в виде строки или None, если генерации ещё не было.
+    """
+    value = _get(KEY_OUTPUT_PATH)
+    return str(value) if value else None
+
+
+def save_output_path(path: str | Path | None) -> None:
+    """Сохранить путь к сгенерированному xlsx.
+
+    Args:
+        path: Путь к файлу или None (сбросить).
+    """
+    _set(KEY_OUTPUT_PATH, str(path) if path is not None else None)
 
 
 def clear() -> None:

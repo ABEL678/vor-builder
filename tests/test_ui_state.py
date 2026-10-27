@@ -14,13 +14,16 @@ import pytest
 from vor.ui import state as state_mod
 from vor.ui.state import (
     KEY_GENERATOR_TYPE,
+    KEY_OUTPUT_PATH,
     KEY_SELECTED_SPEC,
     KEY_SELECTED_VOR,
     clear,
     get_generator_type,
+    get_output_path,
     get_selected_spec,
     get_selected_vor,
     save_generator_type,
+    save_output_path,
     save_selected_spec,
     save_selected_vor,
 )
@@ -74,6 +77,19 @@ def test_selected_vor_roundtrip():
     assert get_selected_vor() == 7
 
 
+def test_output_path_roundtrip():
+    """save_output_path → get_output_path возвращает ту же строку."""
+    save_output_path("data/output/ВОР-Х.xlsx")
+    assert get_output_path() == "data/output/ВОР-Х.xlsx"
+
+
+def test_output_path_clear():
+    """save_output_path(None) сбрасывает сохранённый путь."""
+    save_output_path("data/output/ВОР-Х.xlsx")
+    save_output_path(None)
+    assert get_output_path() is None
+
+
 def test_fallback_stores_values_when_storage_unavailable(monkeypatch):
     """_fallback реально хранит значения, когда storage недоступен.
 
@@ -117,3 +133,4 @@ def test_keys_are_constants():
     assert KEY_SELECTED_SPEC
     assert KEY_SELECTED_VOR
     assert KEY_GENERATOR_TYPE
+    assert KEY_OUTPUT_PATH == "output_path"

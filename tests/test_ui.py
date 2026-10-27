@@ -3,6 +3,10 @@
 Проверяют, что приложение запускается и все 4 вкладки присутствуют.
 """
 
+from nicegui import ui
+
+from vor.ui.state import clear, save_output_path
+
 
 async def test_app_loads(user):
     """Приложение загружается без ошибок."""
@@ -100,3 +104,24 @@ async def test_feedback_tab_loads_with_saved_state(user):
     """
     await user.open("/")
     await user.should_see("Замечания")
+
+
+async def test_download_button_disabled_initially(user):
+    """Без сохранённого output_path кнопка «Скачать XLSX» выключена."""
+    clear()
+    await user.open("/")
+    btn = next(iter(user.find(kind=ui.button, content="Скачать XLSX").elements))
+    assert btn.enabled is False
+
+
+async def test_download_button_enabled_with_saved_path(user, tmp_path):
+    """С существующим файлом в output_path кнопка «Скачать XLSX» включена."""
+    path = tmp_path / "ВОР-Х.xlsx"
+    path.write_bytes(b"x")
+
+    await user.open("/")
+    save_output_path(str(path))
+    await user.open("/")
+
+    btn = next(iter(user.find(kind=ui.button, content="Скачать XLSX").elements))
+    assert btn.enabled is True

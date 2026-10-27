@@ -9,19 +9,23 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 from nicegui import ui
 
+from vor.config import PROJECT_ROOT
 from vor.db import Database
 from vor.models import WorkItem
 from vor.pipeline import generate_vor
 from vor.ui.state import (
     get_generator_type,
+    get_output_path,
     get_selected_spec,
     is_restoring,
     safe_set,
     save_generator_type,
+    save_output_path,
     save_selected_spec,
 )
 
@@ -73,6 +77,7 @@ RESULT_COLUMNS: list[dict[str, Any]] = [
 
 _result_table: ui.table | None = None
 _status_label: ui.label | None = None
+_download_button: ui.button | None = None
 
 
 # ============================================
@@ -133,6 +138,33 @@ def _work_items_to_rows(items: list[WorkItem]) -> list[dict[str, Any]]:
     return rows
 
 
+def _resolve_output_path() -> Path | None:
+    """Вернуть путь к существующему xlsx из state.
+
+    Относительный путь разрешается от корня проекта, чтобы не зависеть
+    от рабочего каталога процесса.
+
+    Returns:
+        Path к существующему файлу или None.
+    """
+    raw = get_output_path()
+    if not raw:
+        return None
+    path = Path(raw)
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    return path if path.is_file() else None
+
+
+def _on_download() -> None:
+    """Скачать сгенерированный xlsx через браузер."""
+    path = _resolve_output_path()
+    if path is None:
+        ui.notify("Сначала сгенерируйте ВОР", type="warning")
+        return
+    ui.download(str(path), filename=path.name)
+
+
 # ============================================
 # ПУБЛИЧНЫЙ ИНТЕРФЕЙС
 # ============================================
@@ -146,9 +178,9 @@ def create_generation_tab() -> None:
     внутри текущего ui.tab_panel.
 
     Восстанавливает selected_spec и generator_type из state.
-    Кнопка «Скачать XLSX» — placeholder (реализация в 2.9).
+    Кнопка «Скачать XLSX» активна, если в state есть существующий файл.
     """
-    global _result_table, _status_label
+    global _result_table, _status_label, _download_button
 
     # Заголовок
     ui.label("Генерация ВОР").classes("text-h5 mt-4")
@@ -188,8 +220,9 @@ def create_generation_tab() -> None:
     # Таблица результатов
     _result_table = ui.table(columns=RESULT_COLUMNS, rows=[])
 
-    # Кнопка «Скачать XLSX» — placeholder
-    ui.button("Скачать XLSX", on_click=lambda: ui.notify("Будет в 2.9"))
+    # Кнопка «Скачать XLSX»
+    _download_button = ui.button("Скачать XLSX", on_click=_on_download)
+    _download_button.enabled = _resolve_output_path() is not None
 
     # Загрузить опции при инициализации
     _refresh_spec_select(spec_select)
@@ -245,7 +278,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         return
 
     # Показать индикатор загрузки
-    with ui.card().classes("w-full mt-4"):
+    with ui.card().classes("w-full mt-4") as card:
         ui.markdown("**Генерация...**").classes("text-subtitle2")
         ui.spinner()
 
@@ -262,6 +295,13 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
     except Exception as e:
         ui.notify(f"Ошибка: {e}", type="negative")
         return
+    finally:
+        card.delete()
+
+    # Сохранить путь к файлу и активировать скачивание
+    save_output_path(result.output_path)
+    if _download_button is not None:
+        _download_button.enabled = True
 
     # Обновить таблицу результатов
     if _result_table is not None:
