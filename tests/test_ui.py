@@ -1,11 +1,97 @@
 """Smoke-тесты UI (NiceGUI User).
 
-Проверяют, что приложение запускается и все 4 вкладки присутствуют.
+Проверяют, что приложение запускается, все 4 вкладки присутствуют,
+переключение вкладок и сохранение состояния работают.
+
+Этап: 2.10
 """
+
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import MagicMock
 
 from nicegui import ui
 
-from vor.ui.state import clear, save_output_path
+from vor.pipeline import PipelineResult
+from vor.ui import feedback, generation, specs, validation
+from vor.ui.state import (
+    clear,
+    get_generator_type,
+    get_output_path,
+    save_generator_type,
+    save_output_path,
+)
+
+# ============================================
+# ФЕЙКИ (data/vor.db не трогаем)
+# ============================================
+
+_SPEC = {
+    "id": 1,
+    "spec_code": "СО-1",
+    "revision": "РЕВ. 00",
+    "revision_date": "2026-10-27",
+    "discipline": "ВК",
+    "source_file": "data/input/СО.xlsx",
+    "parsed_data": {"count": 0},
+    "status": "draft",
+}
+
+_VOR = {
+    "id": 1,
+    "spec_code": "СО-1",
+    "revision": "РЕВ. 00",
+    "created_at": "2026-10-27T10:00:00",
+}
+
+
+class _FakeDB:
+    """Заглушка Database: не читает и не пишет настоящую БД."""
+
+    def __init__(self) -> None:
+        self.save_feedback = MagicMock()
+        self.mark_feedback_fixed = MagicMock()
+        self.delete_feedback = MagicMock()
+        self._feedbacks: list[dict] = []
+
+    def __enter__(self) -> _FakeDB:
+        return self
+
+    def __exit__(self, *_exc) -> bool:
+        return False
+
+    def list_specifications(self, discipline=None) -> list[dict]:
+        return [dict(_SPEC)]
+
+    def get_specification(self, spec_id) -> dict | None:
+        return dict(_SPEC) if str(spec_id) == str(_SPEC["id"]) else None
+
+    def list_vor_documents(self) -> list[dict]:
+        return [dict(_VOR)]
+
+    def list_feedback(self, vor_id=None, status=None) -> list[dict]:
+        return list(self._feedbacks)
+
+
+def _fake_result(tmp_path: Path) -> PipelineResult:
+    """PipelineResult без реального парсинга и сборки Excel."""
+    return PipelineResult(
+        work_items=[],
+        validation_errors=[],
+        output_path=tmp_path / "ВОР.xlsx",
+        spec_id=None,
+        vor_id=None,
+    )
+
+
+def _selects(user) -> list[ui.select]:
+    """Все ui.select страницы в порядке создания.
+
+    Порядок: [генерация, валидация, замечания] — app.py строит
+    панели в этом порядке, id элементов растут.
+    """
+    return sorted(user.find(kind=ui.select).elements, key=lambda e: e.id)
 
 
 async def test_app_loads(user):
@@ -125,3 +211,157 @@ async def test_download_button_enabled_with_saved_path(user, tmp_path):
 
     btn = next(iter(user.find(kind=ui.button, content="Скачать XLSX").elements))
     assert btn.enabled is True
+
+
+async def test_tabs_default_is_specs(user):
+    """При открытии активна вкладка «Спецификации»."""
+    await user.open("/")
+    tabs = next(iter(user.find(kind=ui.tabs).elements))
+    assert tabs.value == "specs"
+
+
+async def test_switch_tabs_preserves_state(user):
+    """Переключение вкладки меняет tabs.value и не теряет state."""
+    clear()
+    await user.open("/")
+    save_generator_type("hybrid")
+    await user.open("/")
+
+    tabs = next(iter(user.find(kind=ui.tabs).elements))
+    assert tabs.value == "specs"
+
+    user.find(kind=ui.tab, content="Генерация ВОР").click()
+
+    assert tabs.value == "gen"
+    assert get_generator_type() == "hybrid"
+
+    radio = sorted(user.find(kind=ui.radio).elements, key=lambda e: e.id)[0]
+    assert radio.value == "Гибрид"
+
+
+async def test_generation_tab_spinner_removed(user, tmp_path, monkeypatch):
+    """После генерации спиннер удалён, путь сохранён, скачивание доступно."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation, "generate_vor", lambda **kwargs: _fake_result(tmp_path)
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+
+    await user.should_see("Готово: 0 позиций")
+    await user.should_not_see("Генерация...")
+
+    btn = next(iter(user.find(kind=ui.button, content="Скачать XLSX").elements))
+    assert btn.enabled is True
+    assert get_output_path() == str(tmp_path / "ВОР.xlsx")
+
+
+async def test_generation_requires_spec(user, monkeypatch):
+    """«Сгенерировать» без выбора СО → warning, пайплайн не вызывается."""
+    fake_db = _FakeDB()
+    fake_generate = MagicMock()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Сгенерировать").click()
+
+    await user.should_see("Выберите спецификацию")
+    fake_generate.assert_not_called()
+
+
+async def test_validation_tab_check_button(user, tmp_path, monkeypatch):
+    """«Проверить» запускает пайплайн и показывает итог."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        validation, "generate_vor", lambda **kwargs: _fake_result(tmp_path)
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[1]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Проверить").click()
+
+    await user.should_see("Готово: 0 ошибок")
+    assert any("Валидация пройдена" in msg for msg in user.notify.messages)
+
+
+async def test_validation_requires_spec(user, monkeypatch):
+    """«Проверить» без выбора СО → warning, пайплайн не вызывается."""
+    fake_db = _FakeDB()
+    fake_generate = MagicMock()
+    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(validation, "generate_vor", fake_generate)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Проверить").click()
+
+    await user.should_see("Выберите спецификацию")
+    fake_generate.assert_not_called()
+
+
+async def test_feedback_tab_save_issue(user, monkeypatch):
+    """«Сохранить» пишет замечание через DB (фейк, не data/vor.db)."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    with user:
+        feedback._vor_select.value = "1"
+        feedback._issue_textarea.value = "Неверный диаметр"
+        feedback._severity_radio.value = "critical"
+        feedback._rows_input.value = "12, 15"
+
+    user.find(kind=ui.button, content="Сохранить").click()
+
+    fake_db.save_feedback.assert_called_once()
+    _vor_id, issue_text, severity, rows = fake_db.save_feedback.call_args.args
+    assert issue_text == "Неверный диаметр"
+    assert severity == "critical"
+    assert rows == [12, 15]
+    await user.should_see("Замечание сохранено")
+
+
+async def test_feedback_save_requires_vor(user, monkeypatch):
+    """«Сохранить» без выбора ВОР → warning, БД не трогается."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Сохранить").click()
+
+    await user.should_see("Выберите ВОР")
+    fake_db.save_feedback.assert_not_called()
+
+
+async def test_specs_tab_table_columns(user, monkeypatch):
+    """Таблица «Спецификации» имеет 7 колонок, «Обновить» не падает."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    tables = user.find(kind=ui.table).elements
+    spec_table = next(
+        t for t in tables if any(c.get("name") == "spec_code" for c in t.columns)
+    )
+    assert len(spec_table.columns) == 7
+
+    user.find(kind=ui.button, content="Обновить").click()
+
+    assert len(spec_table.columns) == 7

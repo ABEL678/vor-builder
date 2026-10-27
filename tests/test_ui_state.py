@@ -22,6 +22,8 @@ from vor.ui.state import (
     get_output_path,
     get_selected_spec,
     get_selected_vor,
+    is_restoring,
+    safe_set,
     save_generator_type,
     save_output_path,
     save_selected_spec,
@@ -65,10 +67,12 @@ def test_clear_resets_to_default():
     save_selected_spec(99)
     save_selected_vor(7)
     save_generator_type("hybrid")
+    save_output_path("data/output/x.xlsx")
     clear()
     assert get_selected_spec() is None
     assert get_selected_vor() is None
     assert get_generator_type() == "template"
+    assert get_output_path() is None
 
 
 def test_selected_vor_roundtrip():
@@ -126,6 +130,34 @@ def test_fallback_stores_values_when_storage_unavailable(monkeypatch):
 
     save_generator_type("hybrid")
     assert get_generator_type() == "hybrid"
+
+    save_output_path("data/output/x.xlsx")
+    assert get_output_path() == "data/output/x.xlsx"
+
+
+def test_safe_set_suppresses_on_change():
+    """safe_set выставляет is_restoring() на время set_value."""
+    calls: list[tuple[bool, object]] = []
+
+    class _Element:
+        def __init__(self):
+            self.value = None
+
+        def set_value(self, value):
+            calls.append((is_restoring(), value))
+            self.value = value
+
+        def update(self):
+            pass
+
+    element = _Element()
+    assert is_restoring() is False
+
+    safe_set(element, "hybrid")
+
+    assert element.value == "hybrid"
+    assert calls == [(True, "hybrid")]
+    assert is_restoring() is False
 
 
 def test_keys_are_constants():
