@@ -121,6 +121,22 @@ class TestNormalizeItem:
         result = normalize_item(item)
         assert result.material is None
 
+    def test_normalize_item_with_material_in_name(self) -> None:
+        """Материал только в name (type_mark — ГОСТ) → извлечён."""
+        item = SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="ГОСТ 9940-81",
+            name="Трубопровод из нержавеющей стали ⌀100",
+            unit="м",
+            quantity=9.7,
+            source_sheet="СО-1",
+        )
+        result = normalize_item(item)
+        assert result.material == "нержавеющая сталь"
+        assert result.diameter == 100
+        assert result.unit == "м.п."
+
     def test_normalize_diameter_dn50(self, sample_spec_item: SpecItem) -> None:
         """ "⌀50" → diameter=50."""
         result = normalize_item(sample_spec_item)

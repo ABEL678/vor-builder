@@ -61,6 +61,13 @@ _KEYWORDS: dict[str, list[str]] = {
 # Ключевые слова для отсевa мусора
 _MERGE_KEYWORDS = ["итого", "всего", "примечание", "в том числе"]
 
+# Границы слов обязательны: иначе "итого" ловит "сшитого"
+# (PE-Xa-трубы отбрасывались как строка-итог).
+_MERGE_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(k) for k in _MERGE_KEYWORDS) + r")\b",
+    re.IGNORECASE,
+)
+
 
 # ====================================================================
 # Публичные функции
@@ -412,8 +419,7 @@ def _detect_columns_positional(df: pd.DataFrame) -> dict[str, int] | None:
         if col_a and not _is_numeric_value(col_a):
             continue
         values = [
-            str(df.iloc[row_idx, col]).strip()
-            for col in range(1, min(df.shape[1], 9))
+            str(df.iloc[row_idx, col]).strip() for col in range(1, min(df.shape[1], 9))
         ]
         if not any(values):
             continue
@@ -559,9 +565,7 @@ def _detect_sections(
         cleaned_text = _clean_text(row_text)
 
         # Проверяем по паттерну раздела (ищем в начале строки)
-        if _SECTION_RE.search(cleaned_text) or _looks_like_system_section(
-            cleaned_text
-        ):
+        if _SECTION_RE.search(cleaned_text) or _looks_like_system_section(cleaned_text):
             section_map[row_idx] = row_text
             logger.debug("Найден раздел на строке {}: {}", row_idx, row_text)
             continue
@@ -628,9 +632,7 @@ def _extract_items(
         # перекрывать название системы.
         if row_idx in section_map:
             candidate_section = section_map[row_idx]
-            if not current_section or _looks_like_system_section(
-                candidate_section
-            ):
+            if not current_section or _looks_like_system_section(candidate_section):
                 current_section = candidate_section
             continue
 
@@ -688,16 +690,12 @@ def _filter_items(df: pd.DataFrame) -> pd.DataFrame:
     mask = df.notna().any(axis=1)
     df = df[mask].copy()
 
-    # 2. Строки с ключевыми словами-маркерами
+    # 2. Строки с ключевыми словами-маркерами (по целым словам:
+    #    "сшитого" не содержит слова "итого")
     merge_mask = pd.Series(False, index=df.index)
     for col in ["section", "name", "note", "type_mark"]:
         if col in df.columns:
-            merge_mask |= (
-                df[col]
-                .astype(str)
-                .str.lower()
-                .str.contains("|".join(_MERGE_KEYWORDS), na=False)
-            )
+            merge_mask |= df[col].astype(str).str.contains(_MERGE_RE, na=False)
     df = df[~merge_mask]
 
     # 3. Строки без type_mark и без name
@@ -816,8 +814,6 @@ def _to_spec_items(
         )
         items.append(item)
 
-    logger.info(
-        "Сконвертировано {} позиций (пропущено: {})", len(items), skipped
-    )
+    logger.info("Сконвертировано {} позиций (пропущено: {})", len(items), skipped)
 
     return items

@@ -8,11 +8,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import openpyxl
+import pandas as pd
 import pytest
 
 from vor.exceptions import SpecParseError
 from vor.models import SpecItem
-from vor.spec_parser import parse_spec, parse_spec_sheet
+from vor.spec_parser import _filter_items, parse_spec, parse_spec_sheet
 
 # ====================================================================
 # FIXTURES
@@ -406,6 +407,52 @@ class TestFiltering:
         for item in items:
             assert item.row_id > 0
 
+    def test_filter_items_pe_xa(self) -> None:
+        """«сшитого» не содержит слова «итого» → строка не отбрасывается."""
+        df = pd.DataFrame(
+            [
+                {
+                    "row_id": 1,
+                    "section": "В1.1",
+                    "code": "",
+                    "type_mark": "PE-Xa",
+                    "name": (
+                        "Труба белая PE-Xa без покрытия из сшитого "
+                        "полиэтилена однослойная ⌀16"
+                    ),
+                    "unit": "м",
+                    "quantity": "276.9",
+                    "note": "",
+                }
+            ]
+        )
+
+        result = _filter_items(df)
+
+        assert len(result) == 1
+        assert result.iloc[0]["name"].startswith("Труба белая PE-Xa")
+
+    def test_filter_items_itogo(self) -> None:
+        """«Итого по разделу» (целое слово) → строка отбрасывается."""
+        df = pd.DataFrame(
+            [
+                {
+                    "row_id": 1,
+                    "section": "",
+                    "code": "",
+                    "type_mark": "Итого",
+                    "name": "Итого по разделу",
+                    "unit": "м",
+                    "quantity": "10",
+                    "note": "",
+                }
+            ]
+        )
+
+        result = _filter_items(df)
+
+        assert result.empty
+
 
 class TestRowId:
     """Тесты row_id."""
@@ -537,9 +584,7 @@ def positional_no_sections(tmp_path: Path) -> Path:
 class TestPositionalScheme:
     """Тесты позиционной схемы ГОСТ 21.110."""
 
-    def test_parse_positional_gost_scheme(
-        self, positional_gost_spec: Path
-    ) -> None:
+    def test_parse_positional_gost_scheme(self, positional_gost_spec: Path) -> None:
         """Позиционная схема распознаётся, поля извлекаются верно."""
         items = parse_spec(positional_gost_spec)
 
@@ -573,9 +618,7 @@ class TestPositionalScheme:
         assert items[1].name == "Кран шаровый"
         assert items[1].type_mark == "Кран шаровый"
 
-    def test_parse_positional_no_sections(
-        self, positional_no_sections: Path
-    ) -> None:
+    def test_parse_positional_no_sections(self, positional_no_sections: Path) -> None:
         """Строки-разделы из A не попадают в позиции."""
         items = parse_spec(positional_no_sections)
 
@@ -584,4 +627,3 @@ class TestPositionalScheme:
         assert names == ["Труба стальная", "Кран шаровый"]
         assert items[0].section == "В1 - Водопровод"
         assert items[1].section == "В2 - Пожаротушение"
-

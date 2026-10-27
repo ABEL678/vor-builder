@@ -203,6 +203,10 @@ def _extract_material_and_diameter(
     material = find_material(combined)
     diameter = find_diameter(combined)
 
+    # type_mark часто — ГОСТ/бренд, а материал только в name.
+    if material is None:
+        material = find_material(name)
+
     if material is None:
         logger.warning("Материал не найден: {}", combined)
     if diameter is None:

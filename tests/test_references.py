@@ -28,10 +28,18 @@ class TestLoad:
 
     def test_load_materials(self):
         materials = loader.load_materials()
-        assert len(materials) == 6
+        assert len(materials) == 10
         assert "stainless_steel" in materials
         assert materials["stainless_steel"]["canonical"] == "нержавеющая сталь"
         assert "нержавейка" in materials["stainless_steel"]["aliases"]
+        assert materials["corrosion_resistant_steel"]["canonical"] == (
+            "коррозионно-стойкая сталь"
+        )
+        assert materials["vchshg"]["canonical"] == "ВЧШГ"
+        assert materials["pe_xa"]["canonical"] == "сшитый полиэтилен"
+        assert materials["nirosan"]["canonical"] == (
+            "нержавеющая сталь на пресс-фитингах"
+        )
 
     def test_load_diameters(self):
         diameters = loader.load_diameters()
@@ -103,6 +111,40 @@ class TestFind:
         """Регрессия: 'оцинков.' → 'оцинкованная сталь'."""
         result = loader.find_material("оцинков.")
         assert result == "оцинкованная сталь"
+
+    def test_find_material_stainless_rod(self):
+        """Родительный падеж: «из нержавеющей стали» → нержавеющая сталь."""
+        result = loader.find_material("трубопровод из нержавеющей стали")
+        assert result == "нержавеющая сталь"
+
+    def test_find_material_corrosion(self):
+        """Коррозионно-стойкая сталь (отдельный материал)."""
+        result = loader.find_material("из коррозионно-стойкой стали")
+        assert result == "коррозионно-стойкая сталь"
+
+    def test_find_material_pe_xa(self):
+        """PE-Xa / сшитый полиэтилен."""
+        assert loader.find_material("PE-Xa без покрытия") == "сшитый полиэтилен"
+        assert (
+            loader.find_material("из сшитого полиэтилена однослойная")
+            == "сшитый полиэтилен"
+        )
+
+    def test_find_material_vchshg(self):
+        """ВЧШГ (высокопрочный чугун)."""
+        assert loader.find_material("труба ВЧШГ") == "ВЧШГ"
+
+    def test_find_material_nirosan(self):
+        """NiroSan → нержавеющая сталь на пресс-фитингах."""
+        result = loader.find_material(
+            "NiroSan 9000 Трубопровод из нержавеющей стали на пресс-фитингах ⌀50"
+        )
+        assert result == "нержавеющая сталь на пресс-фитингах"
+
+    def test_find_material_carbon_adjective(self):
+        """«Труба стальная» → углеродистая сталь (прилагательное)."""
+        result = loader.find_material("Труба стальная водогазопроводная")
+        assert result == "углеродистая сталь"
 
     def test_find_diameter_by_alias(self):
         result = loader.find_diameter("⌀20")
@@ -286,4 +328,4 @@ class TestErrors:
         # (тест на реальном файле не нужен — он уже существует)
         materials = loader.load_materials()
         assert isinstance(materials, dict)
-        assert len(materials) == 6
+        assert len(materials) == 10

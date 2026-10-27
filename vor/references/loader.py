@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pymorphy3
 import yaml
 from loguru import logger
 
@@ -23,6 +24,13 @@ _REFERENCES_DIR = Path(__file__).parent
 
 # Пробел между знаком диаметра и числом: "⌀ 15" → "⌀15"
 _DIAMETER_PREFIX_SPACE = re.compile(r"(⌀|Ø|Ду|DN|D)\s+(\d)", re.IGNORECASE)
+
+# Морфологический анализатор для лемматизированного поиска материала.
+_MORPH = pymorphy3.MorphAnalyzer()
+
+# Слово: буквы/цифры, дефис и пунктуация — разделители.
+# "PE-Xa" → ["pe", "xa"], "коррозионно-стойкой" → ["коррозионно", "стойкой"]
+_WORD_RE = re.compile(r"[0-9a-zа-яё]+")
 
 # ========================================
 # ЗАГРУЗКА
@@ -268,11 +276,64 @@ def load_spec_layouts() -> dict[str, int] | None:
 # ========================================
 
 
-def find_material(text: str) -> str | None:
-    """Найти канонический материал по тексту.
+@functools.lru_cache(maxsize=4096)
+def _token_lemmas(word: str) -> frozenset[str]:
+    """Все леммы слова (pymorphy3 отдаёт несколько разборов).
 
-    Ищет по подстроке в canonical и aliases (регистронезависимо).
-    Удобно для нормализатора — ищет в полном тексте позиции.
+    Берём не только первый разбор: у «стали» первый — глагол
+    «стать», а нужен существительное «сталь».
+
+    Args:
+        word: Слово в нижнем регистре.
+
+    Returns:
+        Множество нормальных форм.
+    """
+    return frozenset(parse.normal_form for parse in _MORPH.parse(word))
+
+
+@functools.lru_cache(maxsize=2048)
+def _phrase_lemmas(phrase: str) -> tuple[frozenset[str], ...]:
+    """Разбить фразу на токены и получить леммы каждого.
+
+    Args:
+        phrase: Текст или алиас материала.
+
+    Returns:
+        Кортеж множеств лемм по токенам.
+    """
+    return tuple(_token_lemmas(word) for word in _WORD_RE.findall(phrase.lower()))
+
+
+def _contains_phrase(
+    haystack: tuple[frozenset[str], ...],
+    needle: tuple[frozenset[str], ...],
+) -> bool:
+    """Проверить вхождение лемматизированной фразы подряд.
+
+    Args:
+        haystack: Леммы текста.
+        needle: Леммы искомой фразы.
+
+    Returns:
+        True, если токены needle идут подряд в haystack и на каждой
+        позиции множества лемм пересекаются.
+    """
+    size = len(needle)
+    if not size:
+        return False
+    for start in range(len(haystack) - size + 1):
+        if all(needle[offset] & haystack[start + offset] for offset in range(size)):
+            return True
+    return False
+
+
+def find_material(text: str) -> str | None:
+    """Найти канонический материал по тексту (лемматизированно).
+
+    Текст и алиасы разбиваются на слова и лемматизируются
+    (pymorphy3), поэтому падежные формы совпадают:
+    «из нержавеющей стали» → canonical «нержавеющая сталь».
 
     Args:
         text: Текст для поиска (напр. "нержавейка",
@@ -281,15 +342,14 @@ def find_material(text: str) -> str | None:
     Returns:
         Каноническое название или None.
     """
-    text_lower = text.lower().strip()
-    materials = load_materials()
-    for info in materials.values():
-        canonical_lower = info["canonical"].lower()
-        if canonical_lower in text_lower:
-            return info["canonical"]
+    text_lemmas = _phrase_lemmas(text)
+    for info in load_materials().values():
+        canonical = info["canonical"]
+        if _contains_phrase(text_lemmas, _phrase_lemmas(canonical)):
+            return canonical
         for alias in info["aliases"]:
-            if alias.lower() in text_lower:
-                return info["canonical"]
+            if _contains_phrase(text_lemmas, _phrase_lemmas(alias)):
+                return canonical
     return None
 
 
