@@ -253,7 +253,7 @@ class TemplateGenerator:
 
         Выбирает подходящий шаблон по conditions, заполняет
         плейсхолдеры, рендерит Jinja2, применяет post-processing
-        (has_insulation, collapse whitespace).
+        (collapse whitespace).
 
         Args:
             work_item: Позиция ВОР от группировщика.
@@ -285,9 +285,9 @@ class TemplateGenerator:
         # 4. Post-processing
         result = _collapse_whitespace(result)
 
-        # 4a. has_insulation
-        if work_item.has_insulation and work_item.block == "Трубопроводы":
-            result += " с изоляцией"
+        # 4a. has_insulation намеренно НЕ выводится в текст:
+        # изоляция поглощена (has_insulation=True), суффикс
+        # « с изоляцией» читался странно — как в эталоне заказчика.
 
         logger.debug("Сгенерировано: {} -> {}", work_item.block, result)
         return result
