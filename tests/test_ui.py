@@ -911,3 +911,34 @@ async def test_generation_writes_to_db(user, tmp_path, monkeypatch):
     assert calls[0]["db_path"] == str(db_file)
     with Database(db_file) as db:
         assert len(db.list_vor_documents()) == 1
+
+
+async def test_generation_restores_grid_after_reload(user, tmp_path, monkeypatch):
+    """После reload grid и «Пересобрать» восстанавливаются из state."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+    await user.should_see("Готово: 2 позиций")
+    await user.should_see("СО: СО-1")
+
+    # Эмулируем перезагрузку: сбрасываем module-level и открываем заново
+    generation._work_items = None
+    generation._last_spec = None
+    await user.open("/")
+
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
+    assert len(grid.options["rowData"]) == 2
+    rebuild = next(iter(user.find(kind=ui.button, content="Пересобрать XLSX").elements))
+    assert rebuild.enabled is True

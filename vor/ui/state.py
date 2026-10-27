@@ -37,6 +37,7 @@ KEY_SELECTED_VOR = "selected_vor"
 KEY_GENERATOR_TYPE = "generator_type"
 KEY_OUTPUT_PATH = "output_path"
 KEY_WORK_ITEMS = "work_items"
+KEY_LAST_SPEC_ID = "last_spec_id"
 
 # ============================================
 # FALLBACK STORAGE
@@ -227,6 +228,27 @@ def save_work_items(items: list[WorkItem] | None) -> None:
         _set(KEY_WORK_ITEMS, [item.model_dump(mode="json") for item in items])
     else:
         _set(KEY_WORK_ITEMS, None)
+
+
+def get_last_spec_id() -> int | None:
+    """Восстановить ID СО, для которой сгенерирован ВОР.
+
+    Returns:
+        ID спецификации или None.
+    """
+    value = _get(KEY_LAST_SPEC_ID)
+    if value is None:
+        return None
+    return int(value)
+
+
+def save_last_spec_id(spec_id: int | None) -> None:
+    """Сохранить ID СО последней генерации.
+
+    Args:
+        spec_id: ID спецификации или None (сбросить).
+    """
+    _set(KEY_LAST_SPEC_ID, str(spec_id) if spec_id is not None else None)
 
 
 def clear() -> None:

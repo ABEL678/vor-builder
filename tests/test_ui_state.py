@@ -15,12 +15,14 @@ from vor.models import Discipline, WorkItem
 from vor.ui import state as state_mod
 from vor.ui.state import (
     KEY_GENERATOR_TYPE,
+    KEY_LAST_SPEC_ID,
     KEY_OUTPUT_PATH,
     KEY_SELECTED_SPEC,
     KEY_SELECTED_VOR,
     KEY_WORK_ITEMS,
     clear,
     get_generator_type,
+    get_last_spec_id,
     get_output_path,
     get_selected_spec,
     get_selected_vor,
@@ -28,6 +30,7 @@ from vor.ui.state import (
     is_restoring,
     safe_set,
     save_generator_type,
+    save_last_spec_id,
     save_output_path,
     save_selected_spec,
     save_selected_vor,
@@ -200,6 +203,14 @@ def test_safe_set_suppresses_on_change():
     assert is_restoring() is False
 
 
+def test_last_spec_id_roundtrip():
+    """save_last_spec_id/get_last_spec_id: int ↔ str."""
+    save_last_spec_id(32)
+    assert get_last_spec_id() == 32
+    save_last_spec_id(None)
+    assert get_last_spec_id() is None
+
+
 def test_keys_are_constants():
     """Константы KEY_* определены и не пустые."""
     assert KEY_SELECTED_SPEC
@@ -207,3 +218,4 @@ def test_keys_are_constants():
     assert KEY_GENERATOR_TYPE
     assert KEY_OUTPUT_PATH == "output_path"
     assert KEY_WORK_ITEMS == "work_items"
+    assert KEY_LAST_SPEC_ID == "last_spec_id"

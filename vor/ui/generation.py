@@ -20,11 +20,14 @@ from vor.excel_builder import build_vor
 from vor.models import WorkItem
 from vor.pipeline import generate_vor
 from vor.ui.state import (
+    get_last_spec_id,
     get_output_path,
     get_selected_spec,
+    get_work_items,
     is_restoring,
     safe_set,
     save_generator_type,
+    save_last_spec_id,
     save_output_path,
     save_selected_spec,
     save_work_items,
@@ -39,12 +42,13 @@ def _on_spec_change(e) -> None:
     """Сохранить selected_spec при изменении ui.select.
 
     Args:
-        e: Событие изменения значения select.
+        e: Событие изменения select.
     """
     if is_restoring():
         return
     if e.value is not None:
         save_selected_spec(int(e.value))
+    _update_spec_title()
 
 
 def _on_generator_change(e) -> None:
@@ -102,6 +106,8 @@ AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
 
 _aggrid: ui.aggrid | None = None
 _status_label: ui.label | None = None
+_spec_title: ui.label | None = None
+_spec_select: ui.select | None = None
 _download_button: ui.button | None = None
 _rebuild_button: ui.button | None = None
 _progress_bar: ui.linear_progress | None = None
@@ -145,6 +151,18 @@ def _specs_to_select_options(specs: list[dict[str, Any]]) -> dict[str, str]:
         label = f"{spec['spec_code']} ({spec['revision']}, {spec['discipline']})"
         options[str(spec["id"])] = label
     return options
+
+
+def _update_spec_title() -> None:
+    """Обновить заголовок «СО: <code (revision, discipline)>»."""
+    if _spec_title is None:
+        return
+    if _spec_select is None or _spec_select.value is None:
+        _spec_title.set_text("СО: —")
+    else:
+        value = str(_spec_select.value)
+        _spec_title.set_text(f"СО: {_spec_select.options.get(value, value)}")
+    _spec_title.update()
 
 
 def _work_items_to_rows(items: list[WorkItem]) -> list[dict[str, Any]]:
@@ -260,6 +278,14 @@ def _on_cell_changed(e) -> None:
 
 async def _rebuild_xlsx() -> None:
     """Пересобрать xlsx из отредактированных WorkItem."""
+    global _last_spec
+
+    if not _work_items or _last_spec is None:
+        spec_id = get_last_spec_id()
+        if spec_id is not None:
+            with Database() as db:
+                _last_spec = db.get_specification(spec_id)
+
     if not _work_items or _last_spec is None:
         ui.notify("Сначала сгенерируйте ВОР", type="warning")
         return
@@ -311,6 +337,7 @@ def create_generation_tab() -> None:
     """
     global _aggrid, _status_label, _download_button, _rebuild_button
     global _progress_bar, _progress_label
+    global _spec_title, _spec_select, _work_items
 
     # Заголовок
     ui.label("Генерация ВОР").classes("text-h5 mt-4")
@@ -320,6 +347,8 @@ def create_generation_tab() -> None:
     spec_select = ui.select(
         options={},
     ).classes("w-1/2")
+    _spec_select = spec_select
+    _spec_title = ui.label("СО: —").classes("text-subtitle2")
 
     # Выбор генератора
     ui.label("Генератор")
@@ -372,6 +401,14 @@ def create_generation_tab() -> None:
     # Загрузить опции при инициализации
     _refresh_spec_select(spec_select)
 
+    # Восстановить результаты прошлой генерации (после reload страницы)
+    saved_items = get_work_items()
+    if saved_items:
+        _work_items = [WorkItem.model_validate(item) for item in saved_items]
+        _aggrid.options["rowData"] = _work_items_to_rows(_work_items)
+        _aggrid.update()
+        _rebuild_button.enabled = True
+
 
 def _refresh_spec_select(select: ui.select) -> None:
     """Обновить опции выбора спецификации из БД.
@@ -392,6 +429,8 @@ def _refresh_spec_select(select: ui.select) -> None:
     saved_spec = get_selected_spec()
     if saved_spec is not None and str(saved_spec) in options:
         safe_set(select, str(saved_spec))
+
+    _update_spec_title()
 
 
 async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
@@ -472,6 +511,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
 
     # Сохранить путь к файлу и активировать скачивание
     save_output_path(result.output_path)
+    save_last_spec_id(int(spec_id))
     if _download_button is not None:
         _download_button.enabled = True
 
