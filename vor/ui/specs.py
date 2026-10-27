@@ -226,7 +226,7 @@ def create_specs_tab() -> None:
     есть связанные ВОР.
 
     «Загрузить из файла» — ui.upload (.xlsx/.xlsm). «Загрузить из
-    SharePoint» — disabled до этапа 3.
+    SharePoint» скрыта до этапа 3.
     """
     # Таблица (глобальная переменная для обновления)
     global _specs_table
@@ -261,9 +261,6 @@ def create_specs_tab() -> None:
     # Панель кнопок
     with ui.row():
         ui.button("Обновить", on_click=lambda: _refresh_specs(table, notify=True))
-        ui.button("Загрузить из SharePoint").props("disable").tooltip(
-            "Нужны креды (этап 3)"
-        )
         ui.upload(
             label="Загрузить из файла",
             on_upload=_on_upload_file,

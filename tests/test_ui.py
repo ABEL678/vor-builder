@@ -175,8 +175,8 @@ async def test_specs_tab_has_buttons(user):
     """Вкладка «Спецификации» содержит кнопки."""
     await user.open("/")
     await user.should_see("Обновить")
-    await user.should_see("Загрузить из SharePoint")
     await user.should_see("Загрузить из файла")
+    await user.should_not_see("Загрузить из SharePoint")
 
 
 async def test_generation_tab_exists(user):
@@ -191,7 +191,7 @@ async def test_generation_tab_has_controls(user):
     await user.should_see("Спецификация")
     await user.should_see("Генератор")
     await user.should_see("Шаблоны")
-    await user.should_see("Гибрид")
+    await user.should_not_see("Гибрид")
     await user.should_see("Сгенерировать")
     await user.should_see("Скачать XLSX")
 
@@ -280,7 +280,7 @@ async def test_switch_tabs_preserves_state(user):
     """Переключение вкладки меняет tabs.value и не теряет state."""
     clear()
     await user.open("/")
-    save_generator_type("hybrid")
+    save_generator_type("template")
     await user.open("/")
 
     tabs = next(iter(user.find(kind=ui.tabs).elements))
@@ -289,10 +289,10 @@ async def test_switch_tabs_preserves_state(user):
     user.find(kind=ui.tab, content="Генерация ВОР").click()
 
     assert tabs.value == "gen"
-    assert get_generator_type() == "hybrid"
+    assert get_generator_type() == "template"
 
     radio = sorted(user.find(kind=ui.radio).elements, key=lambda e: e.id)[0]
-    assert radio.value == "Гибрид"
+    assert radio.value == "Шаблоны"
 
 
 async def test_generation_tab_spinner_removed(user, tmp_path, monkeypatch):
@@ -687,14 +687,19 @@ async def test_hybrid_guard(user, monkeypatch):
     clear()
 
     await user.open("/")
-    radio = sorted(user.find(kind=ui.radio).elements, key=lambda e: e.id)[0]
     with user:
-        radio.value = "Гибрид"
-
-    user.find(kind=ui.button, content="Сгенерировать").click()
+        await generation._generate_vor(None, "hybrid")
 
     await user.should_see("Гибрид пока не реализован")
     fake_generate.assert_not_called()
+
+
+async def test_hybrid_hidden(user):
+    """Радио «Гибрид» скрыто (этап 6), доступны только «Шаблоны»."""
+    await user.open("/")
+    await user.should_not_see("Гибрид")
+    radio = sorted(user.find(kind=ui.radio).elements, key=lambda e: e.id)[0]
+    assert radio.options == ["Шаблоны"]
 
 
 async def test_validation_clears_table(user, monkeypatch):

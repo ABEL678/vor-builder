@@ -20,7 +20,6 @@ from vor.excel_builder import build_vor
 from vor.models import WorkItem
 from vor.pipeline import generate_vor
 from vor.ui.state import (
-    get_generator_type,
     get_output_path,
     get_selected_spec,
     is_restoring,
@@ -325,16 +324,12 @@ def create_generation_tab() -> None:
     # Выбор генератора
     ui.label("Генератор")
     generator_radio = ui.radio(
-        options=["Шаблоны", "Гибрид"],
+        options=["Шаблоны"],
         value="Шаблоны",
     ).classes("w-1/2")
-    generator_radio.tooltip(
-        "Шаблоны — без LLM; Гибрид — с LLM (этап 6, пока не реализован)"
-    )
 
-    # Восстановить generator_type из state
-    saved_gen = get_generator_type()
-    safe_set(generator_radio, "Шаблоны" if saved_gen == "template" else "Гибрид")
+    # Восстановить generator_type из state (Гибрид скрыт до этапа 6)
+    safe_set(generator_radio, "Шаблоны")
 
     # Обработчики событий
     spec_select.on_value_change(_on_spec_change)
