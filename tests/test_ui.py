@@ -646,3 +646,38 @@ async def test_upload_file(user, tmp_path, monkeypatch):
     assert kwargs["spec_code"] == "СО-2"
     assert kwargs["revision"] == "РЕВ. 02"
     assert kwargs["parsed_data"] == {"count": 1}
+
+
+async def test_aggrid_min_width(user, monkeypatch):
+    """Колонка «Наименование» имеет minWidth и flex (не схлопывается)."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
+    defs = {c["field"]: c for c in grid.options["columnDefs"]}
+
+    assert defs["work_name"]["minWidth"] == 360
+    assert defs["work_name"]["flex"] == 1
+    assert defs["index"]["width"] == 70
+    assert defs["source_row_ids"]["width"] == 150
+
+
+async def test_hybrid_guard(user, monkeypatch):
+    """«Гибрид» не вызывает пайплайн и показывает предупреждение."""
+    fake_db = _FakeDB()
+    fake_generate = MagicMock()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    clear()
+
+    await user.open("/")
+    radio = sorted(user.find(kind=ui.radio).elements, key=lambda e: e.id)[0]
+    with user:
+        radio.value = "Гибрид"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+
+    await user.should_see("Гибрид пока не реализован")
+    fake_generate.assert_not_called()

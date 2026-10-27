@@ -66,16 +66,34 @@ def _on_generator_change(e) -> None:
 
 AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
     {"field": "index", "headerName": "№", "editable": False, "width": 70},
-    {"field": "work_name", "headerName": "Наименование", "editable": True, "flex": 3},
-    {"field": "unit", "headerName": "Ед.", "editable": True, "width": 90},
+    {
+        "field": "work_name",
+        "headerName": "Наименование",
+        "editable": True,
+        "flex": 1,
+        "minWidth": 360,
+    },
+    {
+        "field": "unit",
+        "headerName": "Ед.",
+        "editable": True,
+        "width": 90,
+        "minWidth": 80,
+    },
     {
         "field": "quantity",
         "headerName": "Кол-во",
         "editable": True,
         "cellDataType": "number",
         "width": 110,
+        "minWidth": 100,
     },
-    {"field": "source_row_ids", "headerName": "Источник", "editable": False},
+    {
+        "field": "source_row_ids",
+        "headerName": "Источник",
+        "editable": False,
+        "width": 150,
+    },
 ]
 
 
@@ -310,6 +328,9 @@ def create_generation_tab() -> None:
         options=["Шаблоны", "Гибрид"],
         value="Шаблоны",
     ).classes("w-1/2")
+    generator_radio.tooltip(
+        "Шаблоны — без LLM; Гибрид — с LLM (этап 6, пока не реализован)"
+    )
 
     # Восстановить generator_type из state
     saved_gen = get_generator_type()
@@ -391,6 +412,10 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
     global _aggrid, _status_label
     global _progress_bar, _progress_label
     global _work_items, _last_spec, _last_errors, _rebuild_button
+
+    if generator_type == "hybrid":
+        ui.notify("Гибрид пока не реализован (этап 6)", type="warning")
+        return
 
     if spec_id is None:
         ui.notify("Выберите спецификацию", type="warning")
