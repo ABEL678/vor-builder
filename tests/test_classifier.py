@@ -557,3 +557,34 @@ def test_pipe_override_reduktor_npvh():
     result = classify_items([item], "ВК")
 
     assert result[0].block == "Трубопроводы"
+
+
+def test_equipment_override_gm():
+    """Головка соединительная ГМ-40 → «Оборудование» (эталон стр. 910)."""
+    item = _valve_item(
+        1,
+        "Головка соединительная напорная муфтовая Ду=40мм, "
+        "Ру=1,6МПа ГМ-40 ГОСТ Р 53279-2009",
+    )
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Оборудование"
+
+
+def test_equipment_override_hose():
+    """Напорный рукав → «Оборудование» (пожарное)."""
+    item = _valve_item(1, "Напорный рукав Ду 40 мм, 20 м ГОСТ 34779-2021")
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Оборудование"
+
+
+def test_equipment_override_gr():
+    """Рукавная напорная головка ГР-40 → «Оборудование»."""
+    item = _valve_item(1, "Рукавная напорная головка ГР-40 ГР-40 ГОСТ Р 53279-2009")
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Оборудование"

@@ -107,6 +107,17 @@ _PIPE_OVERRIDE_PATTERNS = (
 )
 
 
+_EQUIPMENT_OVERRIDE_PATTERNS = (
+    # ГМ-40, ГМ-50 (эталон стр. 910 — «Оборудование»)
+    "головка соединительная",
+    # пожарный рукав; в эталоне нет — логично «Оборудование»
+    "напорный рукав",
+    # ГР-40; в эталоне нет — логично «Оборудование»
+    "рукавная напорная головка",
+    "рукавная головка",
+)
+
+
 def _is_fitting_text(text: str) -> bool:
     """Проверить, что текст — фасонное изделие (не арматура).
 
@@ -175,6 +186,11 @@ def _match_block(item: SpecItem, blocks: dict) -> str | None:
             pass
         else:
             return "Трубопроводы"
+
+    # Пожарные рукава/головки — «Оборудование», хотя в СО лежат
+    # в «Соединительных деталях» (category = «Арматура»).
+    if any(pattern in text for pattern in _EQUIPMENT_OVERRIDE_PATTERNS):
+        return "Оборудование"
 
     if item.category:
         canonicals = {info["canonical"] for info in blocks.values()}
