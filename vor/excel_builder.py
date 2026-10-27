@@ -69,6 +69,9 @@ _HEADER_ALIGN = Alignment(horizontal="left", vertical="center")
 _LEFT_ALIGN = Alignment(horizontal="left", vertical="center")
 _RIGHT_ALIGN = Alignment(horizontal="right", vertical="center")
 
+_NOTE_LEFT_WRAP = Alignment(horizontal="left", vertical="top", wrap_text=True)
+_NOTE_CENTER = Alignment(horizontal="left", vertical="center", wrap_text=False)
+
 # (ширина, скрыта)
 _COLUMN_WIDTHS = {
     "A": (11.4, True),
@@ -78,7 +81,7 @@ _COLUMN_WIDTHS = {
     "E": (12.86, False),
 }
 
-_NOTE_COLUMN_WIDTHS = {"A": 28, "B": 65, "C": 15, "D": 15, "E": 15}
+_NOTE_COLUMN_WIDTHS = {"A": 28, "B": 120, "C": 18, "D": 18, "E": 18}
 
 _NOTE_SHEET_TITLE = "Сопроводительная записка"
 
@@ -510,10 +513,13 @@ def _build_note_sheet(
                 cell.font = _NOTE_BOLD_FONT
             else:
                 cell.font = _NOTE_FONT
-            if isinstance(cell.value, (int, float)):
+            col = cell.column
+            if col in (1, 2):
+                cell.alignment = _NOTE_LEFT_WRAP
+            elif isinstance(cell.value, (int, float)):
                 cell.alignment = _RIGHT_ALIGN
             else:
-                cell.alignment = _LEFT_ALIGN
+                cell.alignment = _NOTE_CENTER
 
     for col_letter, width in _NOTE_COLUMN_WIDTHS.items():
         ws.column_dimensions[col_letter].width = width

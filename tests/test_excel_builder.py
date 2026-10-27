@@ -380,6 +380,46 @@ def test_note_sheet_human_block_names(tmp_path: Path) -> None:
     assert "Тепловая изоляция" not in values
 
 
+def test_cover_note_b_width(tmp_path: Path, sample_items: list[WorkItem]) -> None:
+    """Колонка B шириной 120."""
+    output = tmp_path / "note_width.xlsx"
+    build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
+
+    wb = load_workbook(output)
+    ws_note = wb["Сопроводительная записка"]
+    assert ws_note.column_dimensions["B"].width == pytest.approx(120)
+
+
+def test_cover_note_wrap_text(tmp_path: Path, sample_items: list[WorkItem]) -> None:
+    """Колонки A и B — wrap_text=True; C/D/E — без wrap."""
+    output = tmp_path / "note_wrap.xlsx"
+    build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
+
+    wb = load_workbook(output)
+    ws_note = wb["Сопроводительная записка"]
+
+    assert ws_note["B11"].alignment.wrap_text is True
+    assert ws_note["A3"].alignment.wrap_text is True
+    assert ws_note["C23"].alignment.wrap_text is not True
+    assert ws_note["D23"].alignment.wrap_text is not True
+    assert ws_note["E23"].alignment.wrap_text is not True
+
+
+def test_cover_note_no_newline(tmp_path: Path, sample_items: list[WorkItem]) -> None:
+    """В значениях нет символа перевода строки."""
+    output = tmp_path / "note_newline.xlsx"
+    build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
+
+    wb = load_workbook(output)
+    ws_note = wb["Сопроводительная записка"]
+    assert not any(
+        "\n" in str(cell.value)
+        for row in ws_note.iter_rows()
+        for cell in row
+        if cell.value is not None
+    )
+
+
 def test_build_no_merged_cells(
     tmp_path: Path, sample_items: list[WorkItem]
 ) -> None:
