@@ -681,3 +681,27 @@ async def test_hybrid_guard(user, monkeypatch):
 
     await user.should_see("Гибрид пока не реализован")
     fake_generate.assert_not_called()
+
+
+async def test_validation_clears_table(user, monkeypatch):
+    """Перед прогоном таблица ошибок очищается (нет старых строк)."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        validation, "generate_vor", MagicMock(side_effect=RuntimeError("boom"))
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[1]
+    with user:
+        select.value = "1"
+        validation._error_table.rows = [
+            {"row": "1", "rule_id": "OLD", "severity": "info", "message": "old"}
+        ]
+
+    user.find(kind=ui.button, content="Проверить").click()
+
+    await user.should_see("Ошибка: boom")
+    assert validation._error_table is not None
+    assert validation._error_table.rows == []

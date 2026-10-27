@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 from nicegui import ui
@@ -125,6 +126,9 @@ def create_validation_tab() -> None:
 
     # Заголовок
     ui.label("Валидация СО").classes("text-h5 mt-4")
+    ui.label("Выберите СО → Проверить. Результат — таблица ошибок.").classes(
+        "text-caption"
+    )
 
     # Выбор спецификации
     ui.label("Спецификация")
@@ -186,6 +190,11 @@ async def _check_validation(spec_id: int | None) -> None:
         ui.notify("Выберите спецификацию", type="warning")
         return
 
+    generator_type = get_generator_type()
+    if generator_type == "hybrid":
+        ui.notify("Гибрид пока не реализован (этап 6)", type="warning")
+        return
+
     with Database() as db:
         spec = db.get_specification(spec_id)
 
@@ -197,6 +206,11 @@ async def _check_validation(spec_id: int | None) -> None:
         ui.notify("СО не имеет source_file (этап 3)", type="warning")
         return
 
+    # Очистить результаты предыдущего прогона
+    if _error_table is not None:
+        _error_table.rows = []
+        _error_table.update()
+
     # Уведомление «Проверка...» вместо карточки (не накапливается)
     ui.notify("Проверка...", type="info", spinner=True)
 
@@ -207,9 +221,9 @@ async def _check_validation(spec_id: int | None) -> None:
             discipline=spec["discipline"],
             spec_code=spec["spec_code"],
             revision=spec["revision"],
-            generator_type=get_generator_type(),
+            generator_type=generator_type,
             db_path=None,  # не сохраняем в БД
-            output_path=None,  # не сохраняем Excel
+            output_path=Path("data/output") / f"_validation_{spec_id}.xlsx",
         )
     except Exception as e:
         ui.notify(f"Ошибка: {e}", type="negative")
