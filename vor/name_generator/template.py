@@ -388,6 +388,7 @@ class TemplateGenerator:
             "dn": str(work_item.diameter) if work_item.diameter else "",
             "insulation_type": _resolve_insulation_type(work_item),
             "has_insulation": bool(work_item.has_insulation),
+            "room": work_item.room or "",
             "item_name_decl": _decline_genitive(type_mark_raw),
             "support_type": _resolve_support_type(type_mark_raw),
         }
