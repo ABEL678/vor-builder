@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from nicegui import ui
 
+from vor.db import Database
 from vor.models import Discipline, WorkItem
 from vor.pipeline import PipelineResult
+from vor.pipeline import generate_vor as real_generate_vor
 from vor.ui import feedback, generation, specs, validation
 from vor.ui.state import (
     clear,
@@ -773,3 +776,49 @@ async def test_open_spec_restores_select(user, monkeypatch):
 
     assert _selects(user)[0].value == "1"
     assert _selects(user)[1].value == "1"
+
+
+async def test_generation_writes_to_db(user, tmp_path, monkeypatch):
+    """UI-генерация передаёт db_path и реально создаёт запись ВОР в БД."""
+    real_spec = Path("data/input/АТ-РД-ВК-С-00-СО12.xlsx")
+    assert real_spec.is_file()
+
+    db_file = tmp_path / "test.db"
+    fake_db = _FakeDB()
+    fake_db.get_specification = lambda spec_id: {
+        **_SPEC,
+        "source_file": str(real_spec),
+    }
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation, "settings", SimpleNamespace(db_full_path=str(db_file))
+    )
+
+    calls: list[dict] = []
+
+    def fake_generate(**kwargs):
+        calls.append(kwargs)
+        kwargs["output_path"] = tmp_path / "ВОР.xlsx"
+        return real_generate_vor(**kwargs)
+
+    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+
+    for _ in range(120):
+        with Database(db_file) as db:
+            if db.list_vor_documents():
+                break
+        await asyncio.sleep(0.5)
+    else:
+        raise AssertionError("UI-генерация не записала ВОР в БД")
+
+    assert calls[0]["db_path"] == str(db_file)
+    with Database(db_file) as db:
+        assert len(db.list_vor_documents()) == 1

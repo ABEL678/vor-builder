@@ -14,7 +14,7 @@ from typing import Any
 
 from nicegui import ui
 
-from vor.config import PROJECT_ROOT
+from vor.config import PROJECT_ROOT, settings
 from vor.db import Database
 from vor.excel_builder import build_vor
 from vor.models import WorkItem
@@ -460,7 +460,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
             spec_code=spec["spec_code"],
             revision=spec["revision"],
             generator_type=generator_type,
-            db_path=None,
+            db_path=settings.db_full_path,
             progress_cb=_progress_cb,
         )
     except Exception as e:
