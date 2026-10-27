@@ -212,9 +212,7 @@ def test_build_sheet_name_by_discipline(
 ) -> None:
     """Имя основного листа = дисциплина."""
     output = tmp_path / "discipline.xlsx"
-    build_vor(
-        sample_items, "CODE", "REV", "2026-01-01", output, discipline="ВК"
-    )
+    build_vor(sample_items, "CODE", "REV", "2026-01-01", output, discipline="ВК")
 
     wb = load_workbook(output)
     assert wb.active.title == "ВК"
@@ -444,9 +442,7 @@ def test_cover_note_has_newline_in_long_text(
     assert "\n" in ws_note["B13"].value
 
 
-def test_build_no_merged_cells(
-    tmp_path: Path, sample_items: list[WorkItem]
-) -> None:
+def test_build_no_merged_cells(tmp_path: Path, sample_items: list[WorkItem]) -> None:
     """Лист ВОР — без объединённых ячеек (записка не проверяется)."""
     output = tmp_path / "merged.xlsx"
     build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
@@ -611,3 +607,60 @@ def test_build_traceability(tmp_path: Path, sample_items: list[WorkItem]) -> Non
     for item in sample_items:
         for spec_row_id in item.source_row_ids:
             assert spec_row_id in spec_row_ids
+
+
+def test_cover_note_units(tmp_path: Path) -> None:
+    """Записка: итоги по блокам × единицы + «в т.ч. с изоляцией, м.п.»."""
+    from vor.models import Discipline, WorkItem, WorkType
+
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1",
+            work_name="Монтаж трубопровода, с изоляцией",
+            unit="м.п.",
+            quantity=10.0,
+            work_type=WorkType.MONTAGE,
+            has_insulation=True,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Покрытие",
+            system="В1",
+            work_name="Устройство защитного покрытия",
+            unit="м²",
+            quantity=5.0,
+            work_type=WorkType.MONTAGE,
+        ),
+        WorkItem(
+            source_row_ids=[3],
+            discipline=Discipline.ВК,
+            block="Арматура и КИП",
+            system="В1",
+            work_name="Установка крана",
+            unit="шт.",
+            quantity=2.0,
+            work_type=WorkType.INSTALLATION,
+        ),
+    ]
+
+    output = tmp_path / "note_units.xlsx"
+    build_vor(items, "CODE", "РЕВ. 01", "2026-10-07", output, discipline="ВК")
+
+    wb = load_workbook(output)
+    ws = wb["Сопроводительная записка"]
+    values = {
+        str(cell.value)
+        for row in ws.iter_rows()
+        for cell in row
+        if cell.value is not None
+    }
+
+    assert any("м.п.: 10" in value for value in values)
+    assert any("м²: 5" in value for value in values)
+    assert any("шт.: 2" in value for value in values)
+    assert "в т.ч. с изоляцией, м.п." in values
+    assert ws.cell(row=32, column=3).value == 10.0
