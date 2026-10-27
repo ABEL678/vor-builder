@@ -633,3 +633,96 @@ def test_block_to_work_type_matches_reference():
     assert "Арматура и КИП" not in _BLOCK_TO_WORK_TYPE
     assert "Тепловая изоляция трубопроводов" not in _BLOCK_TO_WORK_TYPE
     assert "Крепёж и подвески" not in _BLOCK_TO_WORK_TYPE
+
+
+# ========================
+# ФАСОННЫЕ ИЗДЕЛИЯ (2.11u)
+# ========================
+
+
+def _make_pipe(row_id: int, section: str, dn: int = 50) -> SpecItem:
+    item = SpecItem(
+        row_id=row_id,
+        section=section,
+        code="",
+        type_mark="труба стальная",
+        name=f"Труба стальная ⌀{dn}",
+        unit="м.п.",
+        quantity=10.0,
+        material="углеродистая сталь",
+        diameter=dn,
+        source_sheet="Лист 1",
+    )
+    item.block = "Трубопроводы"
+    return item
+
+
+def _make_fitting(row_id: int, section: str, dn: int = 50) -> SpecItem:
+    item = SpecItem(
+        row_id=row_id,
+        section=section,
+        code="",
+        type_mark="ГОСТ 17375-2001*",
+        name=f"Отвод 90° стальной Ду {dn}",
+        unit="шт.",
+        quantity=2.0,
+        material="углеродистая сталь",
+        diameter=dn,
+        source_sheet="Лист 1",
+    )
+    item.block = "Трубопроводы"
+    return item
+
+
+def _make_insulation(row_id: int, section: str, dn: int = 50) -> SpecItem:
+    item = SpecItem(
+        row_id=row_id,
+        section=section,
+        code="",
+        type_mark="Цилиндры минераловатные",
+        name=f"Цилиндры минераловатные ⌀{dn}",
+        unit="м.п.",
+        quantity=10.0,
+        material=None,
+        diameter=dn,
+        source_sheet="Лист 1",
+    )
+    item.block = "Тепловая изоляция"
+    return item
+
+
+def test_absorb_fittings():
+    """Труба ⌀50 + отвод ⌀50 в одной системе → 1 WorkItem."""
+    items = [_make_pipe(1, "В1"), _make_fitting(2, "В1")]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].source_row_ids == [1]
+    assert result[0].block == "Трубопроводы"
+
+
+def test_absorb_fittings_no_pipe():
+    """Отвод без трубы в системе остаётся отдельной позицией."""
+    items = [_make_fitting(5, "К1")]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].source_row_ids == [5]
+    assert result[0].block == "Трубопроводы"
+
+
+def test_absorb_fittings_before_insulation():
+    """Фасонка поглощается до изоляции: труба+отвод+изоляция → 1 WorkItem."""
+    items = [
+        _make_pipe(1, "В1"),
+        _make_fitting(2, "В1"),
+        _make_insulation(3, "В1"),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].source_row_ids == [1]
+    assert result[0].has_insulation is True

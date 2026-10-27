@@ -124,7 +124,7 @@ def test_classify_valves(sample_items):
 
 
 def test_classify_fittings():
-    """Позиция с type_mark='отвод 45' → 'Трубопроводная арматура'."""
+    """Фасонное изделие (отвод) → «Трубопроводы», не арматура."""
     item = SpecItem(
         row_id=1,
         section="В1.2",
@@ -136,7 +136,7 @@ def test_classify_fittings():
         source_sheet="Лист 1",
     )
     items = classify_items([item], "ВК")
-    assert items[0].block == "Трубопроводная арматура"
+    assert items[0].block == "Трубопроводы"
 
 
 def test_classify_insulation(sample_items):
@@ -312,8 +312,68 @@ def test_pipe_for_pipeline_not_misclassified():
     assert result[0].block == "Трубопроводы"
 
 
+def test_flange_to_valves():
+    """Фланец → «Трубопроводная арматура» (не «Оборудование»)."""
+    items = [
+        _make_item(
+            1,
+            "ГОСТ 33259-2015",
+            "Фланец стальной плоский приварной тип 01 PN16 DN100",
+        )
+    ]
+
+    result = classify_items(items, "ВК")
+
+    assert result[0].block == "Трубопроводная арматура"
+
+
+def test_otvod_to_pipes():
+    """Отвод → «Трубопроводы» (не арматура), с пробелом после «отвод»."""
+    items = [
+        _make_item(
+            1,
+            "ГОСТ 17375-2001*",
+            "Отвод 90° стальной крутоизогнутый бесшовный Ду 250",
+        )
+    ]
+
+    result = classify_items(items, "ВК")
+
+    assert result[0].block == "Трубопроводы"
+
+
+def test_troynik_to_pipes():
+    """Тройник → «Трубопроводы» (не арматура)."""
+    items = [
+        _make_item(
+            1,
+            "ГОСТ 17376-2001*",
+            "Тройник стальной переходной Ду=200х150 мм",
+        )
+    ]
+
+    result = classify_items(items, "ВК")
+
+    assert result[0].block == "Трубопроводы"
+
+
+def test_kompensator_to_valves():
+    """Компенсатор → «Трубопроводная арматура» (было «Оборудование»)."""
+    items = [
+        _make_item(
+            1,
+            "DI7240N-0150",
+            "Компенсатор резиновый со скользящими фланцами, ЭПДМ, PN10, DN150",
+        )
+    ]
+
+    result = classify_items(items, "ВК")
+
+    assert result[0].block == "Трубопроводная арматура"
+
+
 def test_classify_new_vk_patterns():
-    """Новые паттерны ВК: установка, фланец, воздухоотводчик."""
+    """Новые паттерны ВК: установка, фланец (арматура), воздухоотводчик."""
     items = [
         SpecItem(
             row_id=1,
@@ -350,7 +410,7 @@ def test_classify_new_vk_patterns():
     result = classify_items(items, "ВК")
 
     assert result[0].block == "Оборудование"
-    assert result[1].block == "Оборудование"
+    assert result[1].block == "Трубопроводная арматура"
     assert result[2].block == "Трубопроводная арматура"
 
 

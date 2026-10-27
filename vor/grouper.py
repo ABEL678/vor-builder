@@ -91,6 +91,9 @@ def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
 
     logger.info("Сгруппировано в {} групп", len(groups))
 
+    # 1b. Поглощение фасонных изделий в трубы
+    groups = _absorb_fittings(groups)
+
     # 2. Поглощение изоляции в трубы
     groups, has_insulation_keys = _absorb_insulation(groups)
 
@@ -137,6 +140,81 @@ def _group_key(item: SpecItem) -> tuple:
         item.unit,
         (item.name or "").strip().lower(),
     )
+
+
+_FITTING_PATTERNS = (
+    "отвод",
+    "тройник",
+    "переход",
+    "переходник",
+    "муфта",
+    "колено",
+    "вставка",
+    "заглушка",
+    "соединение",
+    "угольник",
+    "крестовина",
+    "ниппель",
+    "фланцевый переход",
+    "монтажный комплект",
+)
+
+
+def _is_fitting_group(group_list: list[SpecItem]) -> bool:
+    """Проверить, что группа — фасонное изделие (по name).
+
+    Args:
+        group_list: Список SpecItem одной группы.
+
+    Returns:
+        True, если наименование содержит признак фасонного изделия.
+    """
+    if not group_list:
+        return False
+    name = (group_list[0].name or "").lower()
+    return any(pattern in name for pattern in _FITTING_PATTERNS)
+
+
+def _absorb_fittings(
+    groups: dict[tuple, list[SpecItem]],
+) -> dict[tuple, list[SpecItem]]:
+    """Поглотить фасонные изделия в трубы (по section).
+
+    Фасонные изделия не выводятся отдельными позициями ВОР: они
+    входят в монтаж трубопровода («с фасонными изделиями
+    и креплениями»). Группа фитинга удаляется, если в той же
+    системе (section) есть хотя бы одна настоящая труба.
+
+    Привязка по section, а не по diameter/material: у пресс-фитингов
+    размер (d18, d22, d28…) не является DN, а материал труб
+    и фитингов не совпадает.
+
+    Args:
+        groups: Словарь группировки {key: [SpecItem]}.
+
+    Returns:
+        Словарь без поглощённых групп фасонных изделий.
+    """
+    sections_with_pipes = {
+        key[1]
+        for key, group_list in groups.items()
+        if key[0] == "Трубопроводы" and not _is_fitting_group(group_list)
+    }
+
+    absorbed = 0
+    for key in list(groups.keys()):
+        if (
+            key[0] == "Трубопроводы"
+            and key[1] in sections_with_pipes
+            and _is_fitting_group(groups[key])
+        ):
+            del groups[key]
+            absorbed += 1
+
+    if absorbed:
+        logger.info("Поглощение фасонных изделий: {} групп", absorbed)
+
+    return groups
 
 
 def _absorb_insulation(
