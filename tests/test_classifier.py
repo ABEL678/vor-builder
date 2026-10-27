@@ -246,6 +246,72 @@ def test_classify_first_match_wins():
 # ========================
 
 
+def _make_item(row_id: int, type_mark: str, name: str) -> SpecItem:
+    """Позиция спецификации для проверки классификации."""
+    return SpecItem(
+        row_id=row_id,
+        section="В1",
+        code="",
+        type_mark=type_mark,
+        name=name,
+        unit="м",
+        quantity=1.0,
+        source_sheet="Лист 1",
+    )
+
+
+def test_rwl_to_insulation():
+    """RWL/минераловатные цилиндры → «Тепловая изоляция», не трубы."""
+    items = [
+        _make_item(
+            1,
+            "RWL 80 Кф1",
+            "Цилиндры минераловатные кашированные толщиной 20 mm "
+            "для трубопровода ⌀20",
+        ),
+        _make_item(
+            2,
+            "RWL 100",
+            "Цилиндры минераловатные толщиной 25 mm для трубопровода ⌀65",
+        ),
+    ]
+
+    result = classify_items(items, "ВК")
+
+    assert result[0].block == "Тепловая изоляция"
+    assert result[1].block == "Тепловая изоляция"
+
+
+def test_mineral_cylinders():
+    """«Цилиндры минераловатные» без марки → «Тепловая изоляция»."""
+    items = [
+        _make_item(
+            1,
+            "Цилиндры минераловатные",
+            "Цилиндры минераловатные кашированные толщиной 20 mm",
+        )
+    ]
+
+    result = classify_items(items, "ВК")
+
+    assert result[0].block == "Тепловая изоляция"
+
+
+def test_pipe_for_pipeline_not_misclassified():
+    """«Трубопровод из …» остаётся «Трубопроводы»."""
+    items = [
+        _make_item(
+            1,
+            "ГОСТ 9940-81",
+            "Трубопровод из коррозионно-стойкой стали ⌀100",
+        )
+    ]
+
+    result = classify_items(items, "ВК")
+
+    assert result[0].block == "Трубопроводы"
+
+
 def test_classify_new_vk_patterns():
     """Новые паттерны ВК: установка, фланец, воздухоотводчик."""
     items = [

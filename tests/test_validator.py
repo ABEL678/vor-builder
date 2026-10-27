@@ -256,6 +256,24 @@ def test_material_present_checked_for_pipes(valid_work_item):
     assert len(errors) == 1
 
 
+def test_gen_003_pipes_only(valid_work_item):
+    """GEN-003 (2.11o): только трубы; изоляция материал не требует."""
+    valid_work_item.material = None
+
+    valid_work_item.block = "Трубопроводы"
+    pipe_errors = _CHECKS["material_present"](
+        valid_work_item, {"blocks": ["Трубопроводы"]}
+    )
+
+    valid_work_item.block = "Тепловая изоляция"
+    insulation_errors = _CHECKS["material_present"](
+        valid_work_item, {"blocks": ["Трубопроводы"]}
+    )
+
+    assert len(pipe_errors) == 1
+    assert insulation_errors == []
+
+
 # ========================
 # GEN-004: diameter_present
 # ========================
@@ -294,6 +312,22 @@ def test_diameter_present_checked_for_insulation(valid_work_item):
         valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
     )
     assert len(errors) == 1
+
+
+def test_gen_004_units_mp(valid_work_item):
+    """GEN-004 (2.11o): только м.п.; м² (рулоны/маты) не проверяется."""
+    valid_work_item.block = "Трубопроводы"
+    valid_work_item.diameter = None
+    params = {"blocks": ["Трубопроводы"], "units": ["м.п."]}
+
+    valid_work_item.unit = "м.п."
+    mp_errors = _CHECKS["diameter_present"](valid_work_item, params)
+
+    valid_work_item.unit = "м²"
+    m2_errors = _CHECKS["diameter_present"](valid_work_item, params)
+
+    assert len(mp_errors) == 1
+    assert m2_errors == []
 
 
 # ========================
@@ -600,7 +634,7 @@ def test_validate_multiple_errors():
             block="Трубопроводы",
             system="В1.2",
             work_name="ПНР насоса",
-            unit="шт.",
+            unit="м.п.",
             quantity=0.0,
             work_type=WorkType.COMPLEX_TEST,
             type_mark="насос",
