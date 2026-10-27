@@ -843,3 +843,39 @@ def test_absorb_fittings_absorbs_new_patterns():
 
     assert len(result) == 1
     assert result[0].source_row_ids == [1]
+
+
+def test_no_duplicates_pipes_sml_smart_sml():
+    """SML и Smart SML при одинаковом материале/диаметре — одна строка."""
+    from vor.models import Discipline, SpecItem
+    from vor.grouper import group_items
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="SML",
+            name="Труба чугунная",
+            unit="м",
+            quantity=5.0,
+            material="чугун",
+            diameter=100,
+            block="Трубопроводы",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="Smart SML",
+            name="Труба чугунная",
+            unit="м",
+            quantity=3.0,
+            material="чугун",
+            diameter=100,
+            block="Трубопроводы",
+        ),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].quantity == 8.0

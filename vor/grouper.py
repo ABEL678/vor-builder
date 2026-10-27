@@ -130,6 +130,19 @@ def _group_key(item: SpecItem) -> tuple:
         Кортеж (block, section, type_mark_lower, material,
         diameter, unit, name_lower).
     """
+    if (item.block or "") == "Трубопроводы":
+        # Для труб марка/бренд (SML, Smart SML) не должен дробить
+        # одинаковые по материалу/диаметру позиции на дубли.
+        return (
+            item.block or "",
+            item.section,
+            "",
+            item.material,
+            item.diameter,
+            item.unit,
+            "",
+        )
+
     return (
         item.block or "",
         item.section,
