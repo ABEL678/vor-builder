@@ -127,11 +127,13 @@ async def _confirm_delete(
     dialog: ui.dialog,
     label: ui.label,
     yes_button: ui.button,
+    cascade_button: ui.button,
 ) -> None:
     """Удалить спецификацию после подтверждения.
 
-    Если у СО есть связанные ВОР, удаление невозможно (FK без каскада):
-    показываем их количество и блокируем кнопку «Да».
+    Если у СО есть связанные ВОР, обычное удаление невозможно (FK без
+    каскада): показываем их количество, блокируем «Да» и предлагаем
+    «Удалить вместе с ВОР» (каскад в транзакции).
 
     Args:
         spec_id: ID спецификации.
@@ -139,19 +141,26 @@ async def _confirm_delete(
         dialog: Диалог подтверждения (создан один раз при построении вкладки).
         label: Текст вопроса в диалоге.
         yes_button: Кнопка «Да» (блокируется при связанных ВОР).
+        cascade_button: Кнопка «Удалить вместе с ВОР».
     """
     with Database() as db:
         vors = [v for v in db.list_vor_documents() if v["spec_id"] == spec_id]
 
     label.set_text(f"Удалить СО ID={spec_id}? Связанных ВОР: {len(vors)}")
     yes_button.enabled = not vors
+    cascade_button.enabled = bool(vors)
     dialog.open()
-    if not await dialog:
+
+    result = await dialog
+    if not result:
         return
 
     try:
         with Database() as db:
-            db.delete_specification(spec_id)
+            if result == "cascade":
+                db.delete_specification_cascade(spec_id)
+            else:
+                db.delete_specification(spec_id)
     except sqlite3.IntegrityError:
         ui.notify("Нельзя удалить: есть связанные ВОР", type="warning")
         return
@@ -238,6 +247,11 @@ def create_specs_tab() -> None:
         label = ui.label()
         with ui.row():
             yes_button = ui.button("Да", on_click=lambda: dialog.submit(True))
+            cascade_button = ui.button(
+                "Удалить вместе с ВОР",
+                color="negative",
+                on_click=lambda: dialog.submit("cascade"),
+            )
             ui.button("Отмена", on_click=lambda: dialog.submit(False))
 
     # Кнопки действий в строках таблицы (id строки приходит из JS)
@@ -251,7 +265,7 @@ def create_specs_tab() -> None:
             "click",
             js_handler="() => emit(props.row.id)",
             handler=lambda e: _confirm_delete(
-                int(e.args), table, dialog, label, yes_button
+                int(e.args), table, dialog, label, yes_button, cascade_button
             ),
         )
 

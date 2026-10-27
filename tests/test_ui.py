@@ -78,6 +78,7 @@ class _FakeDB:
         self.mark_feedback_fixed = MagicMock()
         self.delete_feedback = MagicMock()
         self.delete_specification = MagicMock(return_value=True)
+        self.delete_specification_cascade = MagicMock(return_value=True)
         self.save_specification = MagicMock(return_value=1)
         self._feedbacks: list[dict] = [
             {
@@ -635,6 +636,27 @@ async def test_delete_spec_with_vor_disabled(user, monkeypatch):
     await user.should_see("Связанных ВОР: 2")
     yes_button = next(iter(user.find(kind=ui.button, content="Да").elements))
     assert yes_button.enabled is False
+    cascade = next(
+        iter(user.find(kind=ui.button, content="Удалить вместе с ВОР").elements)
+    )
+    assert cascade.enabled is True
+
+
+async def test_delete_spec_cascade(user, monkeypatch):
+    """«Удалить вместе с ВОР» вызывает каскадное удаление."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Удалить СО").trigger("click", 1)
+
+    await user.should_see("Связанных ВОР: 2")
+    user.find(kind=ui.button, content="Удалить вместе с ВОР").click()
+
+    await user.should_see("СО ID=1 удалена")
+    fake_db.delete_specification_cascade.assert_called_once_with(1)
+    fake_db.delete_specification.assert_not_called()
 
 
 async def test_refresh_specs_notify(user, monkeypatch):

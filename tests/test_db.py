@@ -582,6 +582,53 @@ class TestLlmCache:
         assert stats["newest_created_at"] is not None
 
 
+class TestCascade:
+    """Тесты каскадного удаления (P0: удаление СО с ВОР)."""
+
+    def _make_spec(self, db: Database) -> int:
+        return db.save_specification(
+            spec_code="АТ-РД-ВК-С-00",
+            revision="РЕВ. 01",
+            revision_date=date(2026, 10, 15),
+            discipline="ВК",
+        )
+
+    def test_delete_vor_cascade(self, db: Database):
+        """delete_vor_cascade удаляет замечания, трассировку и ВОР."""
+        spec_id = self._make_spec(db)
+        vor_id = db.save_vor(spec_id=spec_id)
+        db.save_traceability(vor_id, 1, 2)
+        fb_id = db.save_feedback(vor_id=vor_id, issue_text="Тест")
+
+        assert db.delete_vor_cascade(vor_id) is True
+
+        assert db.get_vor(vor_id) is None
+        assert db.get_feedback(fb_id) is None
+        assert db.get_traceability(vor_id) == []
+        assert db.delete_vor_cascade(9999) is False
+
+    def test_delete_specification_cascade(self, db: Database):
+        """delete_specification_cascade удаляет СО и все её ВОР."""
+        spec_id = self._make_spec(db)
+        vor1 = db.save_vor(spec_id=spec_id)
+        vor2 = db.save_vor(spec_id=spec_id)
+        db.save_traceability(vor1, 1, 2)
+        db.save_traceability(vor2, 2, 3)
+        fb1 = db.save_feedback(vor_id=vor1, issue_text="Тест 1")
+        fb2 = db.save_feedback(vor_id=vor2, issue_text="Тест 2")
+
+        assert db.delete_specification_cascade(spec_id) is True
+
+        assert db.get_specification(spec_id) is None
+        assert db.list_vor_documents() == []
+        assert db.get_feedback(fb1) is None
+        assert db.get_feedback(fb2) is None
+
+    def test_delete_specification_cascade_nonexistent(self, db: Database):
+        """Для несуществующей СО — False."""
+        assert db.delete_specification_cascade(9999) is False
+
+
 # ============================================
 # КОНЕЦ ФАЙЛА
 # ============================================

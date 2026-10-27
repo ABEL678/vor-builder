@@ -479,6 +479,56 @@ class Database:
         self._conn.commit()
         return cursor.rowcount > 0
 
+    def delete_vor_cascade(self, vor_id: int) -> bool:
+        """Удалить ВОР вместе с замечаниями и прослеживаемостью.
+
+        Транзакция: vor_feedback → vor_traceability → vor_documents.
+
+        Args:
+            vor_id: ID ВОР.
+
+        Returns:
+            True, если ВОР удалён.
+        """
+        with self._conn:
+            self._conn.execute("DELETE FROM vor_feedback WHERE vor_id = ?", (vor_id,))
+            self._conn.execute(
+                "DELETE FROM vor_traceability WHERE vor_id = ?", (vor_id,)
+            )
+            cursor = self._conn.execute(
+                "DELETE FROM vor_documents WHERE id = ?", (vor_id,)
+            )
+        return cursor.rowcount > 0
+
+    def delete_specification_cascade(self, spec_id: int) -> bool:
+        """Удалить СО вместе со всеми ВОР (замечания и трассировка).
+
+        Args:
+            spec_id: ID спецификации.
+
+        Returns:
+            True, если СО удалена.
+        """
+        with self._conn:
+            vor_ids = [
+                row["id"]
+                for row in self._conn.execute(
+                    "SELECT id FROM vor_documents WHERE spec_id = ?", (spec_id,)
+                )
+            ]
+            for vor_id in vor_ids:
+                self._conn.execute(
+                    "DELETE FROM vor_feedback WHERE vor_id = ?", (vor_id,)
+                )
+                self._conn.execute(
+                    "DELETE FROM vor_traceability WHERE vor_id = ?", (vor_id,)
+                )
+                self._conn.execute("DELETE FROM vor_documents WHERE id = ?", (vor_id,))
+            cursor = self._conn.execute(
+                "DELETE FROM specifications WHERE id = ?", (spec_id,)
+            )
+        return cursor.rowcount > 0
+
     def list_vor_documents(self) -> list[dict[str, Any]]:
         """Список всех ВОР с названием СО.
 
