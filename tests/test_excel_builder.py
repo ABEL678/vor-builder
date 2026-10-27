@@ -405,46 +405,68 @@ def test_cover_note_wrap_text(tmp_path: Path, sample_items: list[WorkItem]) -> N
     assert ws_note["E23"].alignment.wrap_text is not True
 
 
-def test_cover_note_no_newline(tmp_path: Path, sample_items: list[WorkItem]) -> None:
-    """В значениях нет символа перевода строки."""
+def test_cover_note_has_merged_title(
+    tmp_path: Path, sample_items: list[WorkItem]
+) -> None:
+    """Заголовок записки объединён A1:E1."""
+    output = tmp_path / "note_merged_title.xlsx"
+    build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
+
+    wb = load_workbook(output)
+    ws_note = wb["Сопроводительная записка"]
+    assert "A1:E1" in [str(rng) for rng in ws_note.merged_cells.ranges]
+
+
+def test_cover_note_section_headers_merged(
+    tmp_path: Path, sample_items: list[WorkItem]
+) -> None:
+    """Заголовки секций объединены A:E."""
+    output = tmp_path / "note_merged_sections.xlsx"
+    build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
+
+    wb = load_workbook(output)
+    ws_note = wb["Сопроводительная записка"]
+    merged = [str(rng) for rng in ws_note.merged_cells.ranges]
+    for row in (10, 18, 23, 33):
+        assert f"A{row}:E{row}" in merged
+
+
+def test_cover_note_has_newline_in_long_text(
+    tmp_path: Path, sample_items: list[WorkItem]
+) -> None:
+    """Длинные значения переносятся через \\n (записка, не ВОР)."""
     output = tmp_path / "note_newline.xlsx"
     build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
 
     wb = load_workbook(output)
     ws_note = wb["Сопроводительная записка"]
-    assert not any(
-        "\n" in str(cell.value)
-        for row in ws_note.iter_rows()
-        for cell in row
-        if cell.value is not None
-    )
+    assert "\n" in ws_note["B13"].value
 
 
 def test_build_no_merged_cells(
     tmp_path: Path, sample_items: list[WorkItem]
 ) -> None:
-    """Объединённых ячеек нет ни на одном листе."""
+    """Лист ВОР — без объединённых ячеек (записка не проверяется)."""
     output = tmp_path / "merged.xlsx"
     build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
 
     wb = load_workbook(output)
-    for ws in wb.worksheets:
-        assert list(ws.merged_cells.ranges) == []
+    assert list(wb.active.merged_cells.ranges) == []
 
 
 def test_build_no_alt_enter(tmp_path: Path, sample_items: list[WorkItem]) -> None:
-    """В значениях нет символа перевода строки."""
+    """Лист ВОР — без \\n в значениях (записка не проверяется)."""
     output = tmp_path / "alt_enter.xlsx"
     build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
 
     wb = load_workbook(output)
-    for ws in wb.worksheets:
-        assert not any(
-            "\n" in str(cell.value)
-            for row in ws.iter_rows()
-            for cell in row
-            if cell.value is not None
-        )
+    ws = wb.active
+    assert not any(
+        "\n" in str(cell.value)
+        for row in ws.iter_rows()
+        for cell in row
+        if cell.value is not None
+    )
 
 
 def test_build_order_preserved(tmp_path: Path, sample_items: list[WorkItem]) -> None:

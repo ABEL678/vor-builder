@@ -46,7 +46,8 @@ _NORMAL_FONT = Font(name="Arial", size=11)
 
 _NOTE_FONT = Font(name="Arial", size=10)
 _NOTE_BOLD_FONT = Font(name="Arial", size=10, bold=True)
-_NOTE_TITLE_FONT = Font(name="Arial", size=12, bold=True)
+_NOTE_TITLE_FONT = Font(name="Arial", size=14, bold=True)
+_NOTE_SECTION_FONT = Font(name="Arial", size=12, bold=True)
 
 _HEADER_FILL = PatternFill("solid", fgColor="FFD0CFCF")
 _COLUMN_HEADER_FILL = PatternFill("solid", fgColor="FFBDD7EE")
@@ -71,6 +72,10 @@ _RIGHT_ALIGN = Alignment(horizontal="right", vertical="center")
 
 _NOTE_LEFT_WRAP = Alignment(horizontal="left", vertical="top", wrap_text=True)
 _NOTE_CENTER = Alignment(horizontal="left", vertical="center", wrap_text=False)
+_NOTE_TITLE_ALIGN = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+# Заголовки секций записки (объединяются A:E)
+_NOTE_SECTION_ROWS = (10, 18, 23, 33)
 
 # (ширина, скрыта)
 _COLUMN_WIDTHS = {
@@ -419,8 +424,8 @@ def _build_note_sheet(
     put(
         13,
         2,
-        "Отдельного блока нет: счётчики и узлы учёта отнесены "
-        "к разделу «Арматура и КИП»",
+        "Отдельного блока нет.\n"
+        "Счётчики и узлы учёта отнесены к разделу «Арматура и КИП»",
     )
     put(14, 1, "Фасонные изделия")
     put(
@@ -457,9 +462,7 @@ def _build_note_sheet(
     put(21, 1, "Коэффициент")
     put(21, 2, "1,0 для труб; 1,07 — только для кабеля и воздуховодов")
 
-    put(23, 1, "Итоги по блокам", bold=True)
-    put(23, 2, "Позиций", bold=True)
-    put(23, 3, "Сумма количества", bold=True)
+    put(23, 1, "Итоги по блокам: позиций / сумма количества", bold=True)
 
     block_order: list[str] = []
     block_stats: dict[str, list] = {}
@@ -478,9 +481,7 @@ def _build_note_sheet(
         put(24 + offset, 2, count)
         put(24 + offset, 3, round(total, 2))
 
-    put(33, 1, "Предупреждения проверки", bold=True)
-    put(33, 2, "Тип", bold=True)
-    put(33, 3, "Кол-во", bold=True)
+    put(33, 1, "Предупреждения проверки: тип / количество", bold=True)
     put(34, 1, "Не указан материал")
     put(34, 2, "предупреждение")
     put(34, 3, len([e for e in errors if e.rule_id == "GEN-003"]))
@@ -492,7 +493,7 @@ def _build_note_sheet(
         36,
         2,
         "Предупреждения не блокируют выпуск: в СО для части труб "
-        "не указан материал, поэтому в наименовании он не приводится. "
+        "не указан материал, поэтому в наименовании он не приводится.\n"
         "Материал можно уточнить в СО или вручную.",
     )
 
@@ -500,6 +501,14 @@ def _build_note_sheet(
     put(37, 2, templates_version or "—")
     put(38, 1, "Версия vor-builder")
     put(38, 2, version)
+
+    # Записка — отдельный текстовый лист: объединение и переносы
+    # разрешены (запрет merge/ALT+ENTER относится только к листу ВОР).
+    ws.merge_cells("A1:E1")
+    for row_idx in _NOTE_SECTION_ROWS:
+        ws.merge_cells(f"A{row_idx}:E{row_idx}")
+
+    section_cells = {f"A{row_idx}" for row_idx in _NOTE_SECTION_ROWS}
 
     # Стили: только заполненные ячейки
     for row in ws.iter_rows():
@@ -509,7 +518,14 @@ def _build_note_sheet(
             cell.border = _THIN_BORDER
             if cell.coordinate == "A1":
                 cell.font = _NOTE_TITLE_FONT
-            elif cell.coordinate in bold_cells:
+                cell.alignment = _NOTE_TITLE_ALIGN
+                continue
+            if cell.coordinate in section_cells:
+                cell.font = _NOTE_SECTION_FONT
+                cell.fill = _BLOCK_FILL
+                cell.alignment = _NOTE_CENTER
+                continue
+            if cell.coordinate in bold_cells:
                 cell.font = _NOTE_BOLD_FONT
             else:
                 cell.font = _NOTE_FONT
