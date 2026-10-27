@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 from nicegui import ui
 
+from vor.models import Discipline, WorkItem
 from vor.pipeline import PipelineResult
 from vor.ui import feedback, generation, specs, validation
 from vor.ui.state import (
@@ -90,15 +91,42 @@ class _FakeDB:
         return rows
 
 
-def _fake_result(tmp_path: Path) -> PipelineResult:
+def _fake_result(
+    tmp_path: Path,
+    work_items: list[WorkItem] | None = None,
+) -> PipelineResult:
     """PipelineResult без реального парсинга и сборки Excel."""
     return PipelineResult(
-        work_items=[],
+        work_items=work_items or [],
         validation_errors=[],
         output_path=tmp_path / "ВОР.xlsx",
         spec_id=None,
         vor_id=None,
     )
+
+
+def _fake_work_items() -> list[WorkItem]:
+    """Два WorkItem для проверки AG Grid."""
+    return [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1",
+            work_name="Монтаж трубы DN50",
+            unit="м",
+            quantity=10.0,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1",
+            work_name="Монтаж трубы DN100",
+            unit="м",
+            quantity=5.0,
+        ),
+    ]
 
 
 def _selects(user) -> list[ui.select]:
@@ -456,3 +484,99 @@ async def test_generation_progress_bar(user, tmp_path, monkeypatch):
 
     await user.should_see("8/8 — Excel")
     assert bar.value == 1.0
+
+
+async def test_generation_aggrid_editable(user, tmp_path, monkeypatch):
+    """AG Grid создан с editable-колонками и строками WorkItem."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+    await user.should_see("Готово: 2 позиций")
+
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
+    assert len(grid.options["rowData"]) == 2
+    assert grid.options["rowData"][0]["id"] == 0
+
+    defs = {c["field"]: c for c in grid.options["columnDefs"]}
+    assert defs["work_name"]["editable"] is True
+    assert defs["unit"]["editable"] is True
+    assert defs["quantity"]["editable"] is True
+    assert defs["index"]["editable"] is False
+    assert defs["source_row_ids"]["editable"] is False
+
+
+async def test_generation_cell_edit_and_rebuild(user, tmp_path, monkeypatch):
+    """Правка ячейки попадает в WorkItem, «Пересобрать XLSX» вызывает build_vor."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+    )
+    fake_build = MagicMock(return_value=(tmp_path / "ВОР.xlsx", []))
+    monkeypatch.setattr(generation, "build_vor", fake_build)
+    (tmp_path / "ВОР.xlsx").write_bytes(b"x")
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+    await user.should_see("Готово: 2 позиций")
+
+    user.find(kind=ui.aggrid).trigger(
+        "cellValueChanged",
+        {"data": {"id": 0}, "colId": "work_name", "newValue": "Новое"},
+    )
+
+    user.find(kind=ui.button, content="Пересобрать XLSX").click()
+    await user.should_see("XLSX пересобран")
+
+    fake_build.assert_called_once()
+    assert fake_build.call_args.args[0][0].work_name == "Новое"
+
+
+async def test_generation_cell_edit_rejects_negative_quantity(
+    user, tmp_path, monkeypatch
+):
+    """Отрицательное количество отклоняется, WorkItem не меняется."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(
+        generation,
+        "generate_vor",
+        lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
+    )
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+    await user.should_see("Готово: 2 позиций")
+
+    user.find(kind=ui.aggrid).trigger(
+        "cellValueChanged",
+        {"data": {"id": 0}, "colId": "quantity", "newValue": -5},
+    )
+
+    await user.should_see("Количество ≥ 0")
+    assert generation._work_items is not None
+    assert generation._work_items[0].quantity == 10.0
