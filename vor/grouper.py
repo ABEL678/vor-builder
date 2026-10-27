@@ -123,40 +123,57 @@ def _absorb_insulation(
 ) -> tuple[dict[tuple, list[SpecItem]], set[tuple]]:
     """Поглотить изоляцию в трубы (замечание №3).
 
-    Если есть группа insulation и группа pipes для того же section:
-    - Пометить pipes как has_insulation.
-    - Удалить insulation из groups.
-    Исключение: если в type_mark есть "окожушка" — не поглощать.
+    Привязка по диаметру (key[4]): изоляция ⌀50 поглощается трубами
+    ⌀50 — в любой системе, независимо от материала (у изоляции это
+    материал изоляции, у трубы — материал трубы, они не совпадают).
+
+    - Все трубы найденного диаметра получают has_insulation=True.
+    - Все группы изоляции этого диаметра удаляются из groups.
+    - Если для диаметра нет труб — изоляция остаётся отдельной
+      строкой (has_insulation=False).
+    - Окожушка (`_is_duct_cover`) не поглощается никогда.
 
     Args:
         groups: Словарь группировки {key: [SpecItem]}.
 
     Returns:
-        Кортеж (обновлённый словарь групп, набор ключей с изоляцией).
+        Кортеж (обновлённый словарь групп, набор ключей труб с изоляцией).
     """
-    insulation_group: tuple | None = None
-    pipes_group: tuple | None = None
+    insulation_by_diameter: dict[int, list[tuple]] = defaultdict(list)
+    pipes_by_diameter: dict[int, list[tuple]] = defaultdict(list)
 
     for key, group_list in groups.items():
         block = key[0]
+        diameter = key[4]
+
+        if diameter is None:
+            continue
 
         if block == "Тепловая изоляция" and not _is_duct_cover(group_list):
-            insulation_group = key
+            insulation_by_diameter[diameter].append(key)
 
         if block == "Трубопроводы":
-            pipes_group = key
+            pipes_by_diameter[diameter].append(key)
 
     has_insulation_keys: set[tuple] = set()
 
-    if insulation_group is not None and pipes_group is not None:
-        has_insulation_keys.add(pipes_group)
+    for diameter, ins_keys in insulation_by_diameter.items():
+        pipe_keys = pipes_by_diameter.get(diameter, [])
+        if not pipe_keys:
+            continue
+
+        for pipe_key in pipe_keys:
+            has_insulation_keys.add(pipe_key)
+
+        for ins_key in ins_keys:
+            del groups[ins_key]
 
         logger.info(
-            "Поглощение изоляции: has_insulation=True (section=%s)",
-            pipes_group[1],
+            "Поглощение изоляции: DN{}: труб={}, изоляций={}",
+            diameter,
+            len(pipe_keys),
+            len(ins_keys),
         )
-
-        del groups[insulation_group]
 
     return groups, has_insulation_keys
 

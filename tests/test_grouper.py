@@ -288,7 +288,11 @@ def test_group_quantity_no_7_percent(sample_valve_items):
 
 
 def test_group_absorb_insulation():
-    """Изоляция поглощается трубами, has_insulation=True."""
+    """Изоляция поглощается по диаметру, has_insulation=True.
+
+    Материалы труб и изоляции не совпадают (сталь vs каучук) —
+    привязка идёт по диаметру, а не по material.
+    """
     pipe_item = SpecItem(
         row_id=1,
         section="В1.2",
@@ -311,6 +315,8 @@ def test_group_absorb_insulation():
         name="Скорлупа",
         unit="м.п.",
         quantity=5.0,
+        material="вспененный каучук",
+        diameter=50,
         source_sheet="Лист 1",
     )
     insulation_item.block = "Тепловая изоляция"
@@ -318,13 +324,14 @@ def test_group_absorb_insulation():
     result = group_items([pipe_item, insulation_item], "ВК")
     # Только 1 WorkItem (трубы с поглощённой изоляцией)
     assert len(result) == 1
+    assert result[0].block == "Трубопроводы"
     assert result[0].has_insulation is True
     # quantity труб не изменилась (10 * 1.07 = 10.7)
     assert result[0].quantity == pytest.approx(10.7)
 
 
 def test_group_insulation_duct_cover():
-    """Окожушка создаёт отдельную WorkItem."""
+    """Окожушка того же диаметра НЕ поглощается — отдельная WorkItem."""
     pipe_item = SpecItem(
         row_id=1,
         section="В1.2",
@@ -347,6 +354,7 @@ def test_group_insulation_duct_cover():
         name="Кожух оцинкованный",
         unit="м.п.",
         quantity=3.0,
+        diameter=50,
         source_sheet="Лист 1",
     )
     duct_cover_item.block = "Тепловая изоляция"
@@ -357,6 +365,82 @@ def test_group_insulation_duct_cover():
     # У труб нет изоляции (окожушка не поглощается)
     pipes_wi = [w for w in result if w.block == "Трубопроводы"][0]
     assert pipes_wi.has_insulation is False
+    # Окожушка осталась отдельной строкой
+    cover_wi = [w for w in result if w.block == "Тепловая изоляция"][0]
+    assert cover_wi.has_insulation is False
+
+
+def _pipe(row_id: int, section: str, diameter: int) -> SpecItem:
+    """Труба ⌀diameter в системе section."""
+    item = SpecItem(
+        row_id=row_id,
+        section=section,
+        code=f"ТРУ-{row_id}",
+        type_mark="труба",
+        name="Труба",
+        unit="м.п.",
+        quantity=10.0,
+        material="сталь",
+        diameter=diameter,
+        source_sheet="Лист 1",
+    )
+    item.block = "Трубопроводы"
+    return item
+
+
+def _insulation(row_id: int, section: str, diameter: int) -> SpecItem:
+    """Изоляция ⌀diameter в системе section."""
+    item = SpecItem(
+        row_id=row_id,
+        section=section,
+        code=f"ИЗ-{row_id}",
+        type_mark="изоляция минвата",
+        name="Скорлупа",
+        unit="м.п.",
+        quantity=5.0,
+        material="минеральная вата",
+        diameter=diameter,
+        source_sheet="Лист 1",
+    )
+    item.block = "Тепловая изоляция"
+    return item
+
+
+def test_group_absorb_insulation_multiple_systems():
+    """Две системы: поглощаются обе пары, а не только последняя."""
+    items = [
+        _pipe(1, "В1.2", 50),
+        _insulation(2, "В1.2", 50),
+        _pipe(3, "В2.1", 50),
+        _insulation(4, "В2.1", 50),
+    ]
+
+    result = group_items(items, "ВК")
+
+    # 2 трубы, обе с изоляцией; строк изоляции не осталось
+    assert len(result) == 2
+    assert {w.block for w in result} == {"Трубопроводы"}
+    assert all(w.has_insulation is True for w in result)
+    assert sorted(w.source_row_ids[0] for w in result) == [1, 3]
+    assert result[0].quantity == pytest.approx(10.7)
+    assert result[1].quantity == pytest.approx(10.7)
+
+
+def test_group_insulation_without_pipes():
+    """Изоляция без труб того же диаметра остаётся отдельной строкой."""
+    items = [
+        _pipe(1, "В1.2", 50),
+        _insulation(2, "В1.2", 65),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 2
+    pipes_wi = [w for w in result if w.block == "Трубопроводы"][0]
+    ins_wi = [w for w in result if w.block == "Тепловая изоляция"][0]
+    assert pipes_wi.has_insulation is False
+    assert ins_wi.has_insulation is False
+    assert ins_wi.quantity == pytest.approx(5.0)
 
 
 # ========================
