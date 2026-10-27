@@ -3,8 +3,9 @@
 
 units:
   - key: m
-    canonical: "м"
+    canonical: "м.п."
     aliases:
+      - "м"
       - "м."
       - "м.п."
       - "мп"

@@ -35,10 +35,12 @@ class TestLoad:
 
     def test_load_diameters(self):
         diameters = loader.load_diameters()
-        assert len(diameters) == 11
+        assert len(diameters) == 16
         assert 15 in diameters
         assert "⌀15" in diameters[15]["aliases"]
         assert 200 in diameters
+        for dn in (12, 16, 125, 250, 300):
+            assert dn in diameters
 
     def test_load_units(self):
         units = loader.load_units()
@@ -114,6 +116,44 @@ class TestFind:
         result = loader.find_diameter("⌀999")
         assert result is None
 
+    def test_find_diameter_150(self):
+        """Регрессия: «⌀150» → 150, а не 15 (подстрока)."""
+        assert loader.find_diameter("⌀150") == 150
+        assert loader.find_diameter("Трубопровод ⌀150") == 150
+
+    def test_find_diameter_200(self):
+        """Регрессия: «⌀200» → 200, а не 20."""
+        assert loader.find_diameter("⌀200") == 200
+
+    def test_find_diameter_250(self):
+        """Регрессия: «⌀250» → 250, а не 25."""
+        assert loader.find_diameter("⌀250") == 250
+        assert loader.find_diameter("Цилиндры ⌀250 K-flex ST") == 250
+
+    def test_find_diameter_125(self):
+        """DN 125 отсутствовал в справочнике."""
+        assert loader.find_diameter("⌀125") == 125
+        assert loader.find_diameter("Трубопровод из стали ⌀125") == 125
+
+    def test_find_diameter_300(self):
+        """DN 300 отсутствовал в справочнике."""
+        assert loader.find_diameter("⌀300") == 300
+        assert loader.find_diameter("Труба ВЧШГ ⌀300") == 300
+
+    def test_find_diameter_12(self):
+        """Пробел после знака: «⌀ 12» → 12."""
+        assert loader.find_diameter("⌀ 12") == 12
+        assert loader.find_diameter("Гибкая подводка ⌀ 12") == 12
+
+    def test_find_diameter_16(self):
+        """DN 16 (PE-Xa) отсутствовал в справочнике."""
+        assert loader.find_diameter("⌀16") == 16
+        assert loader.find_diameter("Труба PE-Xa ⌀ 16") == 16
+
+    def test_find_diameter_with_wall_thickness(self):
+        """«⌀15x2.8» → 15 (граница числа после 15 — не цифра)."""
+        assert loader.find_diameter("Труба стальная ⌀15x2.8") == 15
+
     def test_find_unit_by_canonical(self):
         result = loader.find_unit("шт.")
         assert result == "шт."
@@ -124,11 +164,24 @@ class TestFind:
 
     def test_find_unit_by_substring(self):
         result = loader.find_unit("Труба 10 м.п.")
-        assert result == "м"
+        assert result == "м.п."
+
+    def test_find_unit_m_to_mp(self):
+        """Голое «м» → канон «м.п.»."""
+        assert loader.find_unit("м") == "м.п."
+
+    def test_find_unit_mp_to_mp(self):
+        """«м.п.» → канон «м.п.»."""
+        assert loader.find_unit("м.п.") == "м.п."
 
     def test_find_unit_not_found(self):
         result = loader.find_unit("foo")
         assert result is None
+
+    def test_find_unit_m2_not_broken(self):
+        """Регрессия: «м2» остаётся «м²», не уходит в «м.п.»."""
+        assert loader.find_unit("м2") == "м²"
+        assert loader.find_unit("52 м²") == "м²"
 
 
 # ========================================

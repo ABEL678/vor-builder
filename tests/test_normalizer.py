@@ -75,7 +75,7 @@ class TestNormalizeItem:
         assert result.unit == "м²"
 
     def test_normalize_unit_m_to_m(self) -> None:
-        """ "м" → "м" (без изменений)."""
+        """ "м" → "м.п." (каноническая форма длины)."""
         item = SpecItem(
             row_id=1,
             section="В1.2",
@@ -86,7 +86,7 @@ class TestNormalizeItem:
             source_sheet="СО-1",
         )
         result = normalize_item(item)
-        assert result.unit == "м"
+        assert result.unit == "м.п."
 
     def test_normalize_unit_not_found(self) -> None:
         """Unit, который не найден в справочнике, остаётся без изменений."""

@@ -11,6 +11,7 @@
 """
 
 import functools
+import re
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,9 @@ from loguru import logger
 
 # Путь к пакету references/
 _REFERENCES_DIR = Path(__file__).parent
+
+# Пробел между знаком диаметра и числом: "⌀ 15" → "⌀15"
+_DIAMETER_PREFIX_SPACE = re.compile(r"(⌀|Ø|Ду|DN|D)\s+(\d)", re.IGNORECASE)
 
 # ========================================
 # ЗАГРУЗКА
@@ -292,21 +296,34 @@ def find_material(text: str) -> str | None:
 def find_diameter(text: str) -> int | None:
     """Найти DN по тексту.
 
-    Ищет по подстроке в aliases (регистронезависимо).
+    Поиск устойчив к написанию обозначения:
+    - пробел после знака снимается: "⌀ 15" → "⌀15";
+    - алиасы проверяются longest-first, чтобы "⌀150" не
+      совпадал с "⌀15";
+    - совпадение ограничено границами числа: `(?<!\\d)…(?!\\d)`,
+      поэтому "⌀150" не даёт 15, "⌀250" не даёт 25.
 
     Args:
-        text: Текст для поиска (напр. "⌀15", "DN20",
+        text: Текст для поиска (напр. "⌀15", "⌀ 150", "DN20",
               "Труба ⌀100 из нерж. стали").
 
     Returns:
         Канонический DN или None.
     """
-    text_lower = text.lower().strip()
-    diameters = load_diameters()
-    for dn, info in diameters.items():
+    normalized = _DIAMETER_PREFIX_SPACE.sub(r"\1\2", text.strip()).lower()
+
+    candidates: list[tuple[str, int]] = []
+    for dn, info in load_diameters().items():
         for alias in info["aliases"]:
-            if alias.lower() in text_lower:
-                return dn
+            candidates.append((alias.lower(), dn))
+
+    # Longest-first: "⌀150" раньше "⌀15", "125" раньше "12"
+    candidates.sort(key=lambda pair: len(pair[0]), reverse=True)
+
+    for alias, dn in candidates:
+        pattern = rf"(?<!\d){re.escape(alias)}(?!\d)"
+        if re.search(pattern, normalized):
+            return dn
     return None
 
 
@@ -314,7 +331,8 @@ def find_unit(text: str) -> str | None:
     """Найти каноническую единицу по тексту.
 
     Ищет по подстроке в canonical и aliases (регистронезависимо).
-    Сортирует по длине (длиннее первые), чтобы "м²" matched раньше "м".
+    Кандидаты сортируются по длине (длиннее первые), чтобы "м²"
+    matched раньше "м", а "м.п." — раньше "м".
 
     Args:
         text: Текст для поиска (напр. "шт", "м.п.",
@@ -325,17 +343,20 @@ def find_unit(text: str) -> str | None:
     """
     text_lower = text.lower().strip()
     units = load_units()
-    # Сортируем по длине (длиннее первые) — "м²" до "м"
-    sorted_units = sorted(
-        units.values(), key=lambda u: len(u["canonical"]), reverse=True
-    )
-    for info in sorted_units:
-        canonical_lower = info["canonical"].lower()
-        if canonical_lower in text_lower:
-            return info["canonical"]
+
+    candidates: list[tuple[str, str]] = []
+    for info in units.values():
+        canonical = info["canonical"]
+        candidates.append((canonical.lower(), canonical))
         for alias in info["aliases"]:
-            if alias.lower() in text_lower:
-                return info["canonical"]
+            candidates.append((alias.lower(), canonical))
+
+    # Longest-first: "м.п." / "м²" раньше "м"
+    candidates.sort(key=lambda pair: len(pair[0]), reverse=True)
+
+    for needle, canonical in candidates:
+        if needle in text_lower:
+            return canonical
     return None
 
 
