@@ -942,3 +942,23 @@ async def test_generation_restores_grid_after_reload(user, tmp_path, monkeypatch
     assert len(grid.options["rowData"]) == 2
     rebuild = next(iter(user.find(kind=ui.button, content="Пересобрать XLSX").elements))
     assert rebuild.enabled is True
+
+
+async def test_no_data_labels_russian(user, monkeypatch):
+    """Пустые таблицы русифицированы (нет «No data available»)."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+
+    labels = {
+        table.props.get("no-data-label") for table in user.find(kind=ui.table).elements
+    }
+    assert labels == {"Нет данных", "Нет замечаний"}
+
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
+    assert grid.options["localeText"]["noRowsToShow"] == "Нет данных"

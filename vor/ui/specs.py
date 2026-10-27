@@ -239,7 +239,7 @@ def create_specs_tab() -> None:
     """
     # Таблица (глобальная переменная для обновления)
     global _specs_table
-    table: ui.table = ui.table(columns=[], rows=[])
+    table: ui.table = ui.table(columns=[], rows=[]).props('no-data-label="Нет данных"')
     _specs_table = table
 
     # Диалог подтверждения (один раз, вне слота таблицы)

@@ -385,6 +385,7 @@ def create_generation_tab() -> None:
             "columnDefs": AGGRID_COLUMN_DEFS,
             "rowData": [],
             "stopEditingWhenCellsLoseFocus": True,
+            "localeText": {"noRowsToShow": "Нет данных"},
             ":getRowId": "params => String(params.data.id)",
         }
     ).classes("w-full h-96")
