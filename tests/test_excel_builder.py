@@ -88,13 +88,13 @@ def test_build_empty(tmp_path: Path) -> None:
     wb = load_workbook(result)
     ws = wb.active
 
-    # Шапка есть
+    # Шапка есть (колонки C–E)
     assert (
-        ws.cell(row=1, column=1).value
+        ws.cell(row=1, column=3).value
         == "Наименование основного комплекта рабочих чертежей"
     )
-    assert ws.cell(row=2, column=1).value == "АТ-РД-ВК-С-00"
-    assert ws.cell(row=2, column=3).value == "2026-10-07"
+    assert ws.cell(row=2, column=3).value == "АТ-РД-ВК-С-00"
+    assert ws.cell(row=2, column=5).value == "2026-10-07"
 
     # Заголовки есть
     assert ws.cell(row=4, column=1).value == "1"
@@ -114,14 +114,14 @@ def test_build_header(tmp_path: Path, sample_items: list[WorkItem]) -> None:
     ws = wb.active
 
     assert (
-        ws.cell(row=1, column=1).value
+        ws.cell(row=1, column=3).value
         == "Наименование основного комплекта рабочих чертежей"
     )
-    assert ws.cell(row=1, column=2).value == "№ ревизии"
-    assert ws.cell(row=1, column=3).value == "Дата"
-    assert ws.cell(row=2, column=1).value == "АТ-РД-ВК-С-00-СО12"
-    assert ws.cell(row=2, column=2).value == "РЕВ. 03"
-    assert ws.cell(row=2, column=3).value == "2026-05-15"
+    assert ws.cell(row=1, column=4).value == "№ ревизии"
+    assert ws.cell(row=1, column=5).value == "Дата"
+    assert ws.cell(row=2, column=3).value == "АТ-РД-ВК-С-00-СО12"
+    assert ws.cell(row=2, column=4).value == "РЕВ. 03"
+    assert ws.cell(row=2, column=5).value == "2026-05-15"
 
 
 def test_build_columns(tmp_path: Path, sample_items: list[WorkItem]) -> None:
@@ -191,18 +191,85 @@ def test_build_formatting(tmp_path: Path, sample_items: list[WorkItem]) -> None:
 
 
 def test_build_widths(tmp_path: Path, sample_items: list[WorkItem]) -> None:
-    """Проверка ширин колонок."""
+    """Ширины и видимость колонок по etalon_style.json."""
     output = tmp_path / "widths.xlsx"
     build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
 
     wb = load_workbook(output)
     ws = wb.active
 
-    assert ws.column_dimensions["A"].width == 10
-    assert ws.column_dimensions["B"].width == 10
-    assert ws.column_dimensions["C"].width == 70
-    assert ws.column_dimensions["D"].width == 10
-    assert ws.column_dimensions["E"].width == 12
+    assert ws.column_dimensions["A"].width == pytest.approx(11.4)
+    assert ws.column_dimensions["A"].hidden is True
+    assert ws.column_dimensions["B"].width == pytest.approx(11.7)
+    assert ws.column_dimensions["B"].hidden is True
+    assert ws.column_dimensions["C"].width == pytest.approx(95.14)
+    assert ws.column_dimensions["D"].width == pytest.approx(12.86)
+    assert ws.column_dimensions["E"].width == pytest.approx(12.86)
+
+
+def test_build_sheet_name_by_discipline(
+    tmp_path: Path, sample_items: list[WorkItem]
+) -> None:
+    """Имя основного листа = дисциплина."""
+    output = tmp_path / "discipline.xlsx"
+    build_vor(
+        sample_items, "CODE", "REV", "2026-01-01", output, discipline="ВК"
+    )
+
+    wb = load_workbook(output)
+    assert wb.active.title == "ВК"
+
+
+def test_build_note_sheet(tmp_path: Path, sample_items: list[WorkItem]) -> None:
+    """Лист «Сопроводительная записка» создаётся и заполнен."""
+    output = tmp_path / "note.xlsx"
+    build_vor(
+        sample_items,
+        "АТ-РД-ВК-С-00-СО12",
+        "РЕВ. 00",
+        "2026-10-07",
+        output,
+        discipline="ВК",
+        spec_path=Path("data/input/СО.xlsx"),
+        templates_version="1.0",
+    )
+
+    wb = load_workbook(output)
+    assert "Сопроводительная записка" in wb.sheetnames
+    ws_note = wb["Сопроводительная записка"]
+
+    assert ws_note.cell(row=1, column=1).value == "Сопроводительная записка к ВОР"
+    assert ws_note.cell(row=3, column=1).value == "Шифр РД"
+    assert ws_note.cell(row=3, column=2).value == "АТ-РД-ВК-С-00-СО12"
+    assert ws_note.cell(row=4, column=2).value == "РЕВ. 00"
+    assert ws_note.cell(row=6, column=2).value == "ВК"
+
+
+def test_build_no_merged_cells(
+    tmp_path: Path, sample_items: list[WorkItem]
+) -> None:
+    """Объединённых ячеек нет ни на одном листе."""
+    output = tmp_path / "merged.xlsx"
+    build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
+
+    wb = load_workbook(output)
+    for ws in wb.worksheets:
+        assert list(ws.merged_cells.ranges) == []
+
+
+def test_build_no_alt_enter(tmp_path: Path, sample_items: list[WorkItem]) -> None:
+    """В значениях нет символа перевода строки."""
+    output = tmp_path / "alt_enter.xlsx"
+    build_vor(sample_items, "CODE", "REV", "2026-01-01", output)
+
+    wb = load_workbook(output)
+    for ws in wb.worksheets:
+        assert not any(
+            "\n" in str(cell.value)
+            for row in ws.iter_rows()
+            for cell in row
+            if cell.value is not None
+        )
 
 
 def test_build_order_preserved(tmp_path: Path, sample_items: list[WorkItem]) -> None:

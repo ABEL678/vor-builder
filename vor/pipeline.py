@@ -28,7 +28,7 @@ from loguru import logger
 from vor.classifier import classify_items
 from vor.db import Database
 from vor.enricher import enrich_items
-from vor.excel_builder import build_vor
+from vor.excel_builder import VOR_BUILDER_VERSION, build_vor
 from vor.exceptions import (
     ClassificationError,
     EnrichmentError,
@@ -311,6 +311,11 @@ def generate_vor(
             revision,
             revision_date.isoformat(),
             output_path,
+            discipline=discipline,
+            spec_path=spec_path,
+            errors=errors,
+            templates_version=generator.version(),
+            version=VOR_BUILDER_VERSION,
         )
     except ExcelBuildError as e:
         logger.error("Ошибка сборки Excel: {}", e)

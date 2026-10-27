@@ -135,3 +135,16 @@ rules:
       Эталон держит их в «Трубопроводах» (стр. 622-628, 116-119),
       но по материалу/диаметру они не проходят GEN-003.
       Считать допустимыми.
+
+  - id: VER-011
+    name: "Оформление соответствует эталону"
+    type: formatting
+    etalon_style: docs/context/etalon_style.json
+    checks:
+      - sheet_name_matches_discipline
+      - header_in_columns_CE
+      - no_merged_cells
+      - no_alt_enter
+      - column_widths_match
+    severity: warning
+    reason: "Сверка стилей по etalon_style.json (2.12)"

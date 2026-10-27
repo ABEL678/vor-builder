@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from openpyxl import load_workbook
 
 from vor.exceptions import SpecParseError
 from vor.models import Discipline, Severity, ValidationError, WorkItem, WorkType
@@ -118,6 +119,37 @@ def test_pipeline_full_flow(tmp_path: Path, mock_work_items: list[WorkItem]) -> 
     assert result.spec_id is None  # db_path=None
     assert result.vor_id is None
     assert "parsed_count" in result.metrics
+
+
+def test_pipeline_sheet_name_by_discipline(
+    tmp_path: Path, mock_work_items: list[WorkItem]
+) -> None:
+    """Лист ВОР называется по дисциплине, есть сопроводительная записка."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[MagicMock()]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="CODE",
+            revision="REV",
+            output_path=tmp_path / "ВОР_ВК.xlsx",
+            db_path=None,
+        )
+
+    assert result.output_path is not None
+    assert result.output_path.exists()
+
+    wb = load_workbook(result.output_path)
+    assert wb.sheetnames == ["ВК", "Сопроводительная записка"]
 
 
 def test_pipeline_empty_items(tmp_path: Path) -> None:
