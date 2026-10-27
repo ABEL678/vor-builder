@@ -1,7 +1,7 @@
 """Тесты для классификатора (classifier.py).
 
 Проверяют определение блока для позиций SpecItem:
-- 6 блоков ВК (insulation, water_meters, pipes, valves, sanitary, equipment).
+- 5 блоков ВК (insulation, pipes, valves, sanitary, equipment).
 - Неклассифицированные позиции.
 - Пустой список.
 - Регистронезависимость.
@@ -588,3 +588,22 @@ def test_equipment_override_gr():
     result = classify_items([item], "ВК")
 
     assert result[0].block == "Оборудование"
+
+
+
+def test_no_water_meters_block():
+    """Отдельного блока «Водомерные узлы» больше нет."""
+    from vor.references.loader import load_blocks
+
+    blocks = load_blocks("ВК")
+    assert "water_meters" not in blocks
+    assert "Водомерные узлы" not in {b["canonical"] for b in blocks.values()}
+
+
+def test_water_meters_to_valves():
+    """Пульсар/счётчик воды → «Арматура и КИП»."""
+    item = _make_item(1, "Пульсар-Т", "Счётчик воды крыльчатый DN15")
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Арматура и КИП"
