@@ -494,8 +494,11 @@ def test_flange_by_category():
     assert result[1].block == "Трубопроводная арматура"
 
 
-def test_sanitary_override_patrubok():
-    """Патрубок гофрированный из СО «Трубопроводы» → «Санитарные приборы»."""
+def test_patrubok_stays_pipes():
+    """Патрубок гофрированный из СО «Трубопроводы» остаётся в трубах.
+
+    Эталон (строки 622-628): патрубки и гофра — в блоке «Трубопроводы».
+    """
     item = _make_item(
         1,
         "Патрубок гофрированный для унитаза, L=350 мм ⌀ 100",
@@ -505,4 +508,4 @@ def test_sanitary_override_patrubok():
 
     result = classify_items([item], "ВК")
 
-    assert result[0].block == "Санитарные приборы"
+    assert result[0].block == "Трубопроводы"

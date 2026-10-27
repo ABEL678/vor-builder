@@ -92,13 +92,6 @@ def _load_block_patterns(discipline: str) -> dict[str, dict]:
         ) from err
 
 
-_SANITARY_OVERRIDE_PATTERNS = (
-    "патрубок гофрированн",
-    "гофра для сифон",
-    "подводка для унитаз",
-)
-
-
 def _is_fitting_text(text: str) -> bool:
     """Проверить, что текст — фасонное изделие (не арматура).
 
@@ -157,11 +150,6 @@ def _match_block(item: SpecItem, blocks: dict) -> str | None:
         for pattern in info["patterns"]:
             if pattern.lower() in text:
                 return info["canonical"]
-
-    # Санитарные позиции, которые в СО лежат под «Трубопроводами»
-    # (патрубки гофрированные и т.п.), в эталоне — «Санитарные приборы».
-    if any(pattern in text for pattern in _SANITARY_OVERRIDE_PATTERNS):
-        return "Санитарные приборы"
 
     if item.category:
         canonicals = {info["canonical"] for info in blocks.values()}
