@@ -217,6 +217,48 @@ def load_validators(discipline: str) -> list[dict[str, Any]]:
     return rules
 
 
+@functools.cache
+def load_spec_layouts() -> dict[str, int] | None:
+    """Загрузить шаблон раскладки колонок спецификации (опционально).
+
+    Файл `spec_layouts.yaml` — необязательный override для
+    контент-базированного определения колонок. Если файл не найден,
+    пуст (только комментарии) или содержит нераспознанные значения —
+    возвращает None, и парсер работает по эвристике.
+
+    Returns:
+        Словарь {ключ: 0-based индекс} или None.
+    """
+    path = _resolve_path("spec_layouts.yaml")
+    if not path.exists():
+        return None
+    try:
+        with path.open(encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except yaml.YAMLError as e:
+        logger.warning("Ошибка парсинга spec_layouts.yaml: {}", e)
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    allowed_keys = {"type_mark", "name", "unit", "quantity"}
+    result: dict[str, int] = {}
+    for key in allowed_keys:
+        value = data.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            result[key] = value
+
+    if not result:
+        return None
+    if not allowed_keys.issubset(result):
+        logger.warning(
+            "spec_layouts.yaml: неполный набор колонок {} — используется эвристика",
+            sorted(result),
+        )
+    logger.debug("Загружена раскладка колонок: {}", result)
+    return result
+
+
 # ========================================
 # ПОИСК
 # ========================================
@@ -310,4 +352,5 @@ def clear_cache() -> None:
     load_blocks.cache_clear()
     load_templates.cache_clear()
     load_validators.cache_clear()
+    load_spec_layouts.cache_clear()
     logger.debug("Кэш справочников очищен")

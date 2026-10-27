@@ -25,7 +25,7 @@ from loguru import logger
 
 from vor.exceptions import SpecParseError
 from vor.models import SpecItem
-from vor.references.loader import find_unit
+from vor.references.loader import find_unit, load_spec_layouts
 
 # Паттерны для определения секций (разделов)
 _SECTION_PATTERNS = [
@@ -244,9 +244,12 @@ def _detect_columns(df: pd.DataFrame) -> dict[str, int]:
     """Найти индексы колонок по ключевым словам в первых 20 строках.
 
     Алгоритм:
-    1. Приоритет: физические колонки C (индекс 2) и D (индекс 3).
+    1. YAML override — если `spec_layouts.yaml` задаёт полный набор
+       колонок (type_mark, name, unit, quantity), используем его.
+    2. Приоритет: физические колонки C (индекс 2) и D (индекс 3).
        Если заголовки совпадают — используем их.
-    2. Fallback: ищем все колонки по ключевым словам.
+    3. Fallback: ищем все колонки по ключевым словам.
+    4. Fallback: позиционная схема ГОСТ 21.110.
 
     Args:
         df: DataFrame, прочитанный из Excel.
@@ -259,6 +262,15 @@ def _detect_columns(df: pd.DataFrame) -> dict[str, int]:
     Raises:
         SpecParseError: Если заголовки не распознаны.
     """
+    # --- ШАГ 0: YAML override (spec_layouts.yaml) ---
+    yaml_layout = load_spec_layouts()
+    if yaml_layout is not None:
+        required = {"type_mark", "name", "unit", "quantity"}
+        if required.issubset(yaml_layout):
+            col_map_yaml = dict(yaml_layout)
+            logger.info("Используем YAML-раскладку колонок: {}", col_map_yaml)
+            return col_map_yaml
+
     header_rows = df.head(20)
 
     # --- ШАГ 1: приоритет физических C/D ---

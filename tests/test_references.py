@@ -3,8 +3,10 @@
 Проверяют загрузку YAML, кэширование, поиск и обработку ошибок.
 """
 
+import pandas as pd
 import pytest
 
+from vor import spec_parser
 from vor.references import loader
 
 
@@ -154,6 +156,62 @@ class TestCache:
         """Разные дисциплины — разные кэши."""
         blocks_vk = loader.load_blocks("ВК")
         assert len(blocks_vk) == 6
+
+
+# ========================================
+# РАСКЛАДКА КОЛОНОК (spec_layouts.yaml)
+# ========================================
+
+
+class TestSpecLayouts:
+    """Тесты необязательного override раскладки колонок."""
+
+    def test_load_spec_layouts_empty_template(self):
+        """Файл-шаблон без данных → None (парсер использует эвристику)."""
+        assert loader.load_spec_layouts() is None
+
+    def test_load_spec_layouts_reads_layout(self, tmp_path, monkeypatch):
+        """Полный набор колонок читается, лишние ключи отбрасываются."""
+        layout_file = tmp_path / "spec_layouts.yaml"
+        layout_file.write_text(
+            "type_mark: 2\nname: 1\nunit: 5\nquantity: 6\nnote: 7\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            loader, "_resolve_path", lambda filename, subdir=None: layout_file
+        )
+
+        layout = loader.load_spec_layouts()
+
+        assert layout == {"type_mark": 2, "name": 1, "unit": 5, "quantity": 6}
+        assert "note" not in layout
+
+    def test_spec_layouts_in_clear_cache(self, tmp_path, monkeypatch):
+        """clear_cache сбрасывает кэш, повторная загрузка работает."""
+        layout_file = tmp_path / "spec_layouts.yaml"
+        layout_file.write_text(
+            "type_mark: 2\nname: 4\nunit: 5\nquantity: 6\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            loader, "_resolve_path", lambda filename, subdir=None: layout_file
+        )
+
+        first = loader.load_spec_layouts()
+        loader.clear_cache()
+        second = loader.load_spec_layouts()
+
+        assert first == {"type_mark": 2, "name": 4, "unit": 5, "quantity": 6}
+        assert second == first
+
+    def test_spec_layouts_used_by_parser(self, monkeypatch):
+        """Полная раскладка из YAML подменяет эвристику парсера."""
+        layout = {"type_mark": 2, "name": 1, "unit": 5, "quantity": 6}
+        monkeypatch.setattr(spec_parser, "load_spec_layouts", lambda: layout)
+
+        col_map = spec_parser._detect_columns(pd.DataFrame([["a"], ["b"]]))
+
+        assert col_map == layout
 
 
 # ========================================
