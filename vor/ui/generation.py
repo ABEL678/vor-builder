@@ -68,34 +68,60 @@ def _on_generator_change(e) -> None:
 # ============================================
 
 AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
-    {"field": "index", "headerName": "№", "editable": False, "width": 70},
+    {
+        "field": "index",
+        "headerName": "№",
+        "editable": False,
+        "width": 60,
+        "minWidth": 60,
+        "sortable": False,
+        "filter": False,
+    },
     {
         "field": "work_name",
         "headerName": "Наименование",
         "editable": True,
         "flex": 1,
         "minWidth": 360,
+        "sortable": True,
+        "filter": True,
     },
     {
         "field": "unit",
         "headerName": "Ед.",
         "editable": True,
-        "width": 90,
+        "width": 80,
         "minWidth": 80,
+        "sortable": True,
+        "filter": True,
     },
     {
         "field": "quantity",
         "headerName": "Кол-во",
         "editable": True,
         "cellDataType": "number",
-        "width": 110,
+        "width": 100,
         "minWidth": 100,
+        "sortable": True,
+        "filter": "agNumberColumnFilter",
     },
     {
         "field": "source_row_ids",
-        "headerName": "Источник",
+        "headerName": "СО (строки)",
         "editable": False,
-        "width": 150,
+        "width": 140,
+        "minWidth": 120,
+        "sortable": False,
+        "filter": False,
+    },
+    {
+        "field": "block",
+        "headerName": "Блок",
+        "editable": False,
+        "width": 180,
+        "minWidth": 140,
+        "sortable": True,
+        "filter": True,
     },
 ]
 
@@ -108,6 +134,7 @@ _aggrid: ui.aggrid | None = None
 _status_label: ui.label | None = None
 _spec_title: ui.label | None = None
 _spec_select: ui.select | None = None
+_count_label: ui.label | None = None
 _download_button: ui.button | None = None
 _rebuild_button: ui.button | None = None
 _progress_bar: ui.linear_progress | None = None
@@ -165,6 +192,41 @@ def _update_spec_title() -> None:
     _spec_title.update()
 
 
+def _set_count(total: int) -> None:
+    """Показать количество строк без учёта фильтра.
+
+    Args:
+        total: Всего строк в ведомости.
+    """
+    if _count_label is not None:
+        _count_label.set_text(f"Показано: {total} из {total}")
+        _count_label.update()
+
+
+async def _update_count() -> None:
+    """Обновить счётчик после изменения фильтра (JS getDisplayedRowCount)."""
+    if _aggrid is None or _count_label is None:
+        return
+    total = len(_work_items or [])
+    try:
+        shown = await _aggrid.run_grid_method("getDisplayedRowCount")
+    except Exception:
+        shown = total
+    _count_label.set_text(f"Показано: {shown} из {total}")
+    _count_label.update()
+
+
+def _on_quick_filter(e) -> None:
+    """Применить быстрый поиск по наименованию.
+
+    Args:
+        e: Событие ui.input (e.value — строка поиска).
+    """
+    if _aggrid is None:
+        return
+    _aggrid.run_grid_method("setGridOption", "quickFilterText", e.value or "")
+
+
 def _work_items_to_rows(items: list[WorkItem]) -> list[dict[str, Any]]:
     """Преобразовать WorkItem в строки таблицы.
 
@@ -184,6 +246,7 @@ def _work_items_to_rows(items: list[WorkItem]) -> list[dict[str, Any]]:
                 "unit": item.unit,
                 "quantity": item.quantity,
                 "source_row_ids": ", ".join(str(r) for r in item.source_row_ids),
+                "block": item.block,
             }
         )
     return rows
@@ -379,17 +442,34 @@ def create_generation_tab() -> None:
     # Статус
     _status_label = ui.label()
 
+    # Заголовок ведомости + поиск
+    ui.label("Ведомость объёмов работ (ВОР)").classes("text-subtitle1 mt-4")
+    ui.input(
+        "Поиск по наименованию",
+        on_change=_on_quick_filter,
+    ).classes("w-1/2")
+
     # Таблица результатов (AG Grid, редактируемая)
-    _aggrid = ui.aggrid(
-        {
-            "columnDefs": AGGRID_COLUMN_DEFS,
-            "rowData": [],
-            "stopEditingWhenCellsLoseFocus": True,
-            "localeText": {"noRowsToShow": "Нет данных"},
-            ":getRowId": "params => String(params.data.id)",
-        }
-    ).classes("w-full h-96")
+    _aggrid = (
+        ui.aggrid(
+            {
+                "columnDefs": AGGRID_COLUMN_DEFS,
+                "rowData": [],
+                "stopEditingWhenCellsLoseFocus": True,
+                "filter": True,
+                "floatingFilter": True,
+                "rowSelection": {"mode": "multiRow"},
+                "localeText": {"noRowsToShow": "Нет данных"},
+                ":getRowId": "params => String(params.data.id)",
+            }
+        )
+        .classes("w-full h-96")
+        .style("min-width: 1200px")
+    )
     _aggrid.on("cellValueChanged", _on_cell_changed)
+    _aggrid.on("filterChanged", _update_count)
+
+    _count_label = ui.label("Показано: 0 из 0").classes("text-caption")
 
     # Кнопки «Скачать XLSX» / «Пересобрать XLSX»
     with ui.row():
@@ -409,6 +489,7 @@ def create_generation_tab() -> None:
         _aggrid.options["rowData"] = _work_items_to_rows(_work_items)
         _aggrid.update()
         _rebuild_button.enabled = True
+        _set_count(len(_work_items))
 
 
 def _refresh_spec_select(select: ui.select) -> None:
@@ -524,6 +605,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
     if _aggrid is not None:
         _aggrid.options["rowData"] = _work_items_to_rows(_work_items)
         _aggrid.update()
+        _set_count(len(_work_items))
     if _rebuild_button is not None:
         _rebuild_button.enabled = True
 

@@ -721,8 +721,56 @@ async def test_aggrid_min_width(user, monkeypatch):
 
     assert defs["work_name"]["minWidth"] == 360
     assert defs["work_name"]["flex"] == 1
-    assert defs["index"]["width"] == 70
-    assert defs["source_row_ids"]["width"] == 150
+    assert defs["index"]["width"] == 60
+    assert defs["source_row_ids"]["width"] == 140
+
+
+async def test_aggrid_columns(user, monkeypatch):
+    """columnDefs: фильтры, «СО (строки)», блок, сортировка."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
+    defs = {c["field"]: c for c in grid.options["columnDefs"]}
+
+    assert defs["work_name"]["minWidth"] == 360
+    assert defs["work_name"]["filter"] is True
+    assert defs["unit"]["filter"] is True
+    assert defs["quantity"]["filter"] == "agNumberColumnFilter"
+    assert defs["source_row_ids"]["headerName"] == "СО (строки)"
+    assert defs["source_row_ids"]["filter"] is False
+    assert defs["block"]["filter"] is True
+    assert defs["index"]["sortable"] is False
+    assert defs["work_name"]["sortable"] is True
+
+
+async def test_aggrid_filter_options(user, monkeypatch):
+    """Грид включает фильтры, floatingFilter и multiRow-выделение."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    grid = next(iter(user.find(kind=ui.aggrid).elements))
+
+    assert grid.options["filter"] is True
+    assert grid.options["floatingFilter"] is True
+    assert grid.options["rowSelection"] == {"mode": "multiRow"}
+    assert grid.options["localeText"]["noRowsToShow"] == "Нет данных"
+
+
+async def test_aggrid_quick_filter_input(user, monkeypatch):
+    """Над гридом есть поле «Поиск по наименованию»."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    inputs = user.find(kind=ui.input).elements
+    assert any(i.props.get("label") == "Поиск по наименованию" for i in inputs)
+    await user.should_see("Ведомость объёмов работ (ВОР)")
 
 
 async def test_hybrid_guard(user, monkeypatch):
@@ -857,6 +905,8 @@ async def test_open_spec_restores_select(user, monkeypatch):
     """После reload select'ы «Генерация»/«Валидация» показывают выбранную СО."""
     fake_db = _FakeDB()
     monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
     clear()
 
     await user.open("/")
