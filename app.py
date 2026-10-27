@@ -11,11 +11,23 @@ from loguru import logger
 from nicegui import app
 
 from vor.config import settings
+from vor.ui import feedback
 from vor.ui.app import ui
 from vor.ui.feedback import create_feedback_tab
 from vor.ui.generation import create_generation_tab
 from vor.ui.specs import create_specs_tab
 from vor.ui.validation import create_validation_tab
+
+
+def _on_tab_change(e) -> None:
+    """Обновить вкладку «Замечания» при её активации.
+
+    Args:
+        e: Событие смены вкладки (e.value — имя вкладки).
+    """
+    if e.value == "fb":
+        feedback.refresh()
+
 
 # Логировать необработанные исключения UI в loguru (stderr)
 app.on_exception(lambda e: logger.exception(e))
@@ -66,6 +78,8 @@ def index():
             create_validation_tab()
         with ui.tab_panel("fb"):
             create_feedback_tab()
+
+    tabs.on_value_change(_on_tab_change)
 
 
 if __name__ in {"__main__", "__mp_main__"}:

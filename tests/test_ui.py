@@ -61,6 +61,14 @@ _VOR_OTHER = {
     "created_at": "2026-10-27T11:00:00",
 }
 
+_VOR_NEW = {
+    "id": 37,
+    "spec_id": 1,
+    "spec_code": "СО-1",
+    "revision": "РЕВ. 00",
+    "created_at": "2026-10-27T13:13:56",
+}
+
 
 class _FakeDB:
     """Заглушка Database: не читает и не пишет настоящую БД."""
@@ -96,7 +104,7 @@ class _FakeDB:
         return dict(_SPEC) if str(spec_id) == str(_SPEC["id"]) else None
 
     def list_vor_documents(self) -> list[dict]:
-        return [dict(_VOR), dict(_VOR_OTHER)]
+        return [dict(_VOR), dict(_VOR_OTHER), dict(_VOR_NEW)]
 
     def list_feedback(self, vor_id=None, status=None) -> list[dict]:
         rows = list(self._feedbacks)
@@ -237,9 +245,9 @@ async def test_feedback_tab_has_controls(user):
     await user.open("/")
     await user.should_see("Новое замечание")
     await user.should_see("Текст замечания")
-    await user.should_see("Severity")
-    await user.should_see("critical")
-    await user.should_see("warning")
+    await user.should_see("Важность")
+    await user.should_see("Критично")
+    await user.should_see("Предупреждение")
     await user.should_see("Сохранить")
 
 
@@ -413,8 +421,8 @@ async def test_feedback_tab_save_issue(user, monkeypatch):
 async def test_feedback_save_requires_vor(user, monkeypatch):
     """«Сохранить» без выбора ВОР → warning, БД не трогается."""
     fake_db = _FakeDB()
+    fake_db.list_vor_documents = lambda: []
     monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
     await user.open("/")
@@ -624,7 +632,7 @@ async def test_delete_spec_with_vor_disabled(user, monkeypatch):
     await user.open("/")
     user.find(kind=ui.button, content="Удалить СО").trigger("click", 1)
 
-    await user.should_see("Связанных ВОР: 1")
+    await user.should_see("Связанных ВОР: 2")
     yes_button = next(iter(user.find(kind=ui.button, content="Да").elements))
     assert yes_button.enabled is False
 
@@ -787,8 +795,20 @@ async def test_feedback_filters_by_spec(user, monkeypatch):
     await user.open("/")
     options = feedback._vor_select.options
 
-    assert set(options) == {"1"}
+    assert set(options) == {"1", "37"}
     assert "27.10.2026 10:00" in options["1"]
+
+
+async def test_feedback_auto_selects_latest_vor(user, monkeypatch):
+    """Если selected_vor не сохранён — выбирается самый свежий ВОР СО."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
+    clear()
+
+    await user.open("/")
+
+    assert feedback._vor_select.value == "37"
 
 
 async def test_open_spec_switches_tab(user, monkeypatch):

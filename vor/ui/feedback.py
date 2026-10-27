@@ -42,9 +42,20 @@ def _on_vor_change(e) -> None:
 # КОЛОНКИ ТАБЛИЦЫ ЗАМЕЧАНИЙ
 # ============================================
 
+SEVERITY_LABELS: dict[str, str] = {
+    "critical": "Критично",
+    "warning": "Предупреждение",
+    "info": "Инфо",
+}
+
+STATUS_LABELS: dict[str, str] = {
+    "open": "Открыто",
+    "fixed": "Исправлено",
+}
+
 FEEDBACK_COLUMNS: list[dict[str, Any]] = [
     {"name": "id", "label": "ID", "field": "id", "sortable": True},
-    {"name": "severity", "label": "Severity", "field": "severity", "sortable": True},
+    {"name": "severity", "label": "Важность", "field": "severity", "sortable": True},
     {"name": "issue_text", "label": "Текст", "field": "issue_text"},
     {"name": "affected_rows", "label": "Строки", "field": "affected_rows"},
     {"name": "status", "label": "Статус", "field": "status", "sortable": True},
@@ -136,10 +147,14 @@ def _feedback_to_rows(feedbacks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         rows.append(
             {
                 "id": fb["id"],
-                "severity": fb.get("severity", ""),
+                "severity": SEVERITY_LABELS.get(
+                    str(fb.get("severity", "")), str(fb.get("severity", ""))
+                ),
                 "issue_text": fb.get("issue_text", ""),
                 "affected_rows": affected_str,
-                "status": fb.get("status", "open"),
+                "status": STATUS_LABELS.get(
+                    str(fb.get("status", "open")), str(fb.get("status", "open"))
+                ),
                 "created_at": created_at,
             }
         )
@@ -183,6 +198,18 @@ def _refresh_vor_select(select: ui.select) -> None:
     saved_vor = get_selected_vor()
     if saved_vor is not None and str(saved_vor) in select.options:
         safe_set(select, str(saved_vor))
+        return
+
+    # Иначе — последний ВОР выбранной СО (самый свежий created_at)
+    latest = max(filtered, key=lambda v: str(v.get("created_at") or ""))
+    safe_set(select, str(latest["id"]))
+
+
+def refresh() -> None:
+    """Обновить селект ВОР и таблицу замечаний (при активации вкладки)."""
+    if _vor_select is not None:
+        _refresh_vor_select(_vor_select)
+    _refresh_feedback_table()
 
 
 def _refresh_feedback_table() -> None:
@@ -309,9 +336,9 @@ def create_feedback_tab() -> None:
     ui.label("Текст замечания")
     _issue_textarea = ui.textarea(placeholder="Опишите замечание...").classes("w-1/2")
 
-    ui.label("Severity")
+    ui.label("Важность")
     _severity_radio = ui.radio(
-        options=["critical", "warning", "info"],
+        options=SEVERITY_LABELS,
         value="warning",
     ).classes("w-1/2")
 
@@ -326,7 +353,9 @@ def create_feedback_tab() -> None:
     _status_label = ui.label()
 
     # Таблица замечаний
-    _feedback_table = ui.table(columns=FEEDBACK_COLUMNS, rows=[])
+    _feedback_table = ui.table(columns=FEEDBACK_COLUMNS, rows=[]).props(
+        'no-data-label="Нет замечаний"'
+    )
 
     # Кнопки действий в строках таблицы (id строки приходит из JS)
     with _feedback_table.add_slot("body-cell-actions"), _feedback_table.cell("actions"):
@@ -341,5 +370,5 @@ def create_feedback_tab() -> None:
             handler=lambda e: _delete_feedback(int(e.args)),
         )
 
-    # Загрузить опции при инициализации
-    _refresh_vor_select(_vor_select)
+    # Загрузить опции при инициализации и показать замечания
+    refresh()
