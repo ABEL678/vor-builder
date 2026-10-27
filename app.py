@@ -7,6 +7,7 @@
 NiceGUI откроет браузер на http://localhost:8080.
 """
 
+from loguru import logger
 from nicegui import app
 
 from vor.ui.app import ui
@@ -14,6 +15,9 @@ from vor.ui.feedback import create_feedback_tab
 from vor.ui.generation import create_generation_tab
 from vor.ui.specs import create_specs_tab
 from vor.ui.validation import create_validation_tab
+
+# Логировать необработанные исключения UI в loguru (stderr)
+app.on_exception(lambda e: logger.exception(e))
 
 
 @ui.page("/")
@@ -42,7 +46,7 @@ def index():
         ui.tab("val", label="Валидация")
         ui.tab("fb", label="Замечания")
 
-    with ui.tab_panels(tabs, value="specs"):
+    with ui.tab_panels(tabs, value=app.storage.user.pop("next_tab", "specs")):
         with ui.tab_panel("specs"):
             create_specs_tab()
         with ui.tab_panel("gen"):

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -20,6 +21,7 @@ from vor.ui.state import (
     clear,
     get_generator_type,
     get_output_path,
+    get_selected_spec,
     save_generator_type,
     save_output_path,
 )
@@ -731,3 +733,23 @@ async def test_feedback_filters_by_spec(user, monkeypatch):
 
     assert set(options) == {"1"}
     assert "27.10.2026 10:00" in options["1"]
+
+
+async def test_open_spec_switches_tab(user, monkeypatch):
+    """«Открыть СО» → next_tab="gen" → после reload активна «Генерация ВОР»."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Открыть СО").trigger("click", 1)
+
+    for _ in range(50):
+        tabs = user.find(kind=ui.tabs).elements
+        if tabs and next(iter(tabs)).value == "gen":
+            break
+        await asyncio.sleep(0.05)
+
+    tabs = next(iter(user.find(kind=ui.tabs).elements))
+    assert tabs.value == "gen"
+    assert get_selected_spec() == 1
