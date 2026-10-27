@@ -77,10 +77,22 @@ def cmd_generate(args: argparse.Namespace) -> int:
     """
     db_path = None if args.no_db else str(DEFAULT_DB_PATH)
 
+    revision_date = None
+    if args.date:
+        try:
+            revision_date = date.fromisoformat(args.date)
+        except ValueError:
+            _exit_with_error(
+                f"Неверный формат --date: {args.date} (ожидается YYYY-MM-DD)",
+                code=2,
+            )
+
     try:
         result = generate_vor(
             spec_path=args.spec,
             discipline=args.discipline,
+            revision=args.revision or "",
+            revision_date=revision_date,
             output_path=args.output,
             generator_type=args.generator,
             db_path=db_path,
@@ -234,6 +246,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument("--spec", required=True, help="Путь к СО (xlsx)")
     p_gen.add_argument("--discipline", required=True, help="Дисциплина (ВК, ОВ1, ...)")
     p_gen.add_argument("--output", default=None, help="Путь к выходному файлу")
+    p_gen.add_argument(
+        "--revision",
+        default=None,
+        help="Ревизия (напр. РЕВ. 01); по умолчанию — из шапки СО",
+    )
+    p_gen.add_argument(
+        "--date",
+        default=None,
+        help="Дата ревизии (YYYY-MM-DD); по умолчанию — из шапки СО",
+    )
     p_gen.add_argument(
         "--generator",
         default="template",

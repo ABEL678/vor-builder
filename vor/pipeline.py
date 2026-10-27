@@ -42,7 +42,7 @@ from vor.grouper import group_items
 from vor.models import ValidationError, WorkItem
 from vor.name_generator import NameGenerator, TemplateGenerator
 from vor.normalizer import normalize_items
-from vor.spec_parser import parse_spec, parse_spec_meta
+from vor.spec_parser import DEFAULT_SPEC_REVISION, parse_spec, parse_spec_meta
 from vor.validator import validate
 
 # ====================================================================
@@ -210,7 +210,7 @@ def generate_vor(
         logger.info("SpecCode (из имени): {}", spec_code)
 
     # Revision/date — из шапки СО, иначе текущее поведение
-    revision = revision or meta.get("revision") or "РЕВ. 00"
+    revision = revision or meta.get("revision") or DEFAULT_SPEC_REVISION
     revision_date = revision_date or _meta_date(meta.get("date")) or date.today()
 
     # Auto output_path: ВОР-<spec_code>.xlsx

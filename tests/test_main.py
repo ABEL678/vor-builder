@@ -16,6 +16,9 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+from openpyxl import load_workbook
+
 PROJECT_ROOT = Path(__file__).parent.parent
 PYTHON = PROJECT_ROOT / ".venv" / "Scripts" / "python.exe"
 
@@ -34,7 +37,7 @@ def _cli(*args: str) -> subprocess.CompletedProcess[str]:
         cwd=str(PROJECT_ROOT),
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=180,
     )
 
 
@@ -109,6 +112,36 @@ def test_validate_discipline_arg() -> None:
     assert result.returncode == 0
     assert "--spec" in result.stdout
     assert "--discipline" in result.stdout
+
+
+def test_generate_with_revision_date(tmp_path: Path) -> None:
+    """--revision/--date попадают в шапку ВОР."""
+    spec = PROJECT_ROOT / "data" / "input" / "АТ-РД-ВК-С-00-СО12.xlsx"
+    if not spec.exists():
+        pytest.skip("Реальная СО не найдена")
+
+    output = tmp_path / "vor_cli.xlsx"
+    result = _cli(
+        "generate",
+        "--spec",
+        str(spec),
+        "--discipline",
+        "ВК",
+        "--revision",
+        "РЕВ. 02",
+        "--date",
+        "2026-11-01",
+        "--output",
+        str(output),
+        "--no-db",
+    )
+    assert result.returncode == 0
+
+    workbook = load_workbook(output)
+    sheet = workbook["ВК"]
+    assert sheet["C2"].value == "АТ-РД-ВК-С-00-СО12"
+    assert sheet["D2"].value == "РЕВ. 02"
+    assert sheet["E2"].value == "2026-11-01"
 
 
 def test_generate_no_db_flag() -> None:

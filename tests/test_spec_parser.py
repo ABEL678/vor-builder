@@ -11,6 +11,7 @@ from pathlib import Path
 import openpyxl
 import pandas as pd
 import pytest
+from loguru import logger
 
 from vor.exceptions import SpecParseError
 from vor.models import SpecItem
@@ -723,6 +724,25 @@ class TestSpecMeta:
             "revision": "РЕВ. 03",
             "date": "2026-05-15",
         }
+
+    def test_parse_spec_meta_fallback_warns(self, tmp_path: Path) -> None:
+        """Без шапки — fallback с предупреждением про --revision/--date."""
+        messages: list[str] = []
+        handler_id = logger.add(lambda m: messages.append(str(m)), level="WARNING")
+        try:
+            workbook = openpyxl.Workbook()
+            workbook.active["A1"] = "Спецификация без шапки"
+            path = tmp_path / "no_meta.xlsx"
+            workbook.save(path)
+
+            meta = parse_spec_meta(path)
+        finally:
+            logger.remove(handler_id)
+
+        assert meta["spec_code"] == "no_meta"
+        assert meta["revision"] == "РЕВ. 01"
+        assert any("--revision" in message for message in messages)
+        assert any("--date" in message for message in messages)
 
     def test_parse_spec_meta_from_etalon_layout(self, tmp_path: Path) -> None:
         """Подпись над значением (как в эталоне ВОР)."""

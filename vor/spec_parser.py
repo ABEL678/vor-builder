@@ -173,6 +173,17 @@ def parse_spec_meta(file_path: str | Path) -> dict[str, str]:
             modified.date().isoformat() if modified else date.today().isoformat()
         )
 
+    if not found.get("revision"):
+        logger.warning(
+            "Ревизия взята из fallback ({}) — укажите --revision",
+            DEFAULT_SPEC_REVISION,
+        )
+    if not found.get("date"):
+        logger.warning(
+            "Дата взята из fallback ({}) — укажите --date",
+            date_value,
+        )
+
     return {
         "spec_code": found.get("spec_code") or path.stem,
         "revision": found.get("revision") or DEFAULT_SPEC_REVISION,
