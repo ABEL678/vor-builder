@@ -116,6 +116,7 @@ class _FakeDB:
         ]
         self._spec_items: list[dict] = [
             {
+                "id": 101,
                 "idx": 0,
                 "row_id": 1,
                 "section": "В1",
@@ -126,6 +127,7 @@ class _FakeDB:
                 "block": "Трубопроводы",
             },
             {
+                "id": 102,
                 "idx": 1,
                 "row_id": 2,
                 "section": "В1",
@@ -1586,3 +1588,35 @@ async def test_download_any_vor(user, tmp_path, monkeypatch):
     with patch.object(generation.ui, "download", fake_download):
         generation._on_download()
     fake_download.assert_called_once()
+
+
+async def test_spec_items_table_wide(user, monkeypatch):
+    """Диалог позиций СО широкий, строки имеют id (row-key)."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Показать позиции").trigger("click", 1)
+
+    assert specs._spec_items_dialog is not None
+    assert specs._spec_items_dialog.props.get("maximized")
+    assert specs._spec_items_card is not None
+    assert "1400px" in str(specs._spec_items_card.style.get("min-width", ""))
+
+    assert specs._spec_items_table is not None
+    assert specs._spec_items_table.rows[0]["id"] == 101
+    assert specs._spec_items_table.rows[1]["id"] == 102
+
+
+async def test_load_vor_positions_not_found(user, monkeypatch):
+    """Удалённая ВОР: «Показать» → notify «не найдена»."""
+    fake_db = _FakeDB()
+    fake_db.get_vor = lambda vor_id: None
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Показать").trigger("click", 99)
+
+    await user.should_see("не найдена")

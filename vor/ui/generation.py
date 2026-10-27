@@ -234,6 +234,11 @@ def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
         spec = db.get_specification(spec_id) if spec_id else None
 
     if vor is None:
+        if notify_missing:
+            ui.notify(
+                f"ВОР ID={vor_id} не найдена (обновите список)",
+                type="warning",
+            )
         return
 
     discipline = (spec or {}).get("discipline", "ВК")
