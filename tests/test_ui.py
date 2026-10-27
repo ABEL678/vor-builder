@@ -429,3 +429,30 @@ async def test_feedback_tab_delete(user, monkeypatch):
 
     await user.should_see("Удалено")
     fake_db.delete_feedback.assert_called_once_with(5)
+
+
+async def test_generation_progress_bar(user, tmp_path, monkeypatch):
+    """Прогресс-бар обновляется шагами пайплайна (fake generate_vor)."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+
+    def fake_generate(**kwargs):
+        kwargs["progress_cb"](4, "Группировка")
+        kwargs["progress_cb"](8, "Excel")
+        return _fake_result(tmp_path)
+
+    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    clear()
+
+    await user.open("/")
+    select = _selects(user)[0]
+    with user:
+        select.value = "1"
+
+    bar = next(iter(user.find(kind=ui.linear_progress).elements))
+    assert bar.value == 0
+
+    user.find(kind=ui.button, content="Сгенерировать").click()
+
+    await user.should_see("8/8 — Excel")
+    assert bar.value == 1.0

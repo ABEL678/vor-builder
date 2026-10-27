@@ -78,6 +78,8 @@ RESULT_COLUMNS: list[dict[str, Any]] = [
 _result_table: ui.table | None = None
 _status_label: ui.label | None = None
 _download_button: ui.button | None = None
+_progress_bar: ui.linear_progress | None = None
+_progress_label: ui.label | None = None
 
 
 # ============================================
@@ -181,6 +183,7 @@ def create_generation_tab() -> None:
     Кнопка «Скачать XLSX» активна, если в state есть существующий файл.
     """
     global _result_table, _status_label, _download_button
+    global _progress_bar, _progress_label
 
     # Заголовок
     ui.label("Генерация ВОР").classes("text-h5 mt-4")
@@ -213,6 +216,10 @@ def create_generation_tab() -> None:
             spec_select.value, _map_radio_to_generator(generator_radio.value)
         ),
     )
+
+    # Прогресс-бар (постоянный: не удаляется вместе с карточкой)
+    _progress_bar = ui.linear_progress(value=0, show_value=False).classes("w-full")
+    _progress_label = ui.label("—").classes("text-caption")
 
     # Статус
     _status_label = ui.label()
@@ -260,6 +267,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         generator_type: Тип генератора ("template" | "hybrid").
     """
     global _result_table, _status_label
+    global _progress_bar, _progress_label
 
     if spec_id is None:
         ui.notify("Выберите спецификацию", type="warning")
@@ -277,6 +285,25 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         ui.notify("СО не имеет source_file (этап 3)", type="warning")
         return
 
+    loop = asyncio.get_running_loop()
+
+    def _apply_progress(step: int, message: str) -> None:
+        """Обновить прогресс-бар (вызывается в event loop)."""
+        if _progress_bar is not None:
+            _progress_bar.set_value(step / 8)
+        if _progress_label is not None:
+            _progress_label.set_text(f"{step}/8 — {message}")
+
+    def _progress_cb(step: int, message: str) -> None:
+        """Колбэк pipeline из worker-потока → event loop."""
+        loop.call_soon_threadsafe(_apply_progress, step, message)
+
+    # Сброс перед прогоном
+    if _progress_bar is not None:
+        _progress_bar.set_value(0)
+    if _progress_label is not None:
+        _progress_label.set_text("0/8 — Старт")
+
     # Показать индикатор загрузки
     with ui.card().classes("w-full mt-4") as card:
         ui.markdown("**Генерация...**").classes("text-subtitle2")
@@ -291,8 +318,10 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
             revision=spec["revision"],
             generator_type=generator_type,
             db_path=None,
+            progress_cb=_progress_cb,
         )
     except Exception as e:
+        loop.call_soon_threadsafe(_apply_progress, 0, "Ошибка")
         ui.notify(f"Ошибка: {e}", type="negative")
         return
     finally:
