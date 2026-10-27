@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import openpyxl
@@ -14,7 +15,7 @@ import pytest
 from vor.exceptions import SpecParseError
 from vor.models import SpecItem
 from vor.normalizer import normalize_items
-from vor.spec_parser import _filter_items, parse_spec, parse_spec_sheet
+from vor.spec_parser import _filter_items, parse_spec, parse_spec_meta, parse_spec_sheet
 
 # ====================================================================
 # FIXTURES
@@ -679,3 +680,66 @@ class TestCategory:
 
         normalized = normalize_items(items)
         assert [it.category for it in normalized] == [it.category for it in items]
+
+
+# ====================================================================
+# МЕТАДАННЫЕ ШАПКИ СО (2.12-fix)
+# ====================================================================
+
+
+class TestSpecMeta:
+    """Шифр, ревизия и дата из шапки СО."""
+
+    REAL_SPEC = Path("data/input/АТ-РД-ВК-С-00-СО12.xlsx")
+
+    def test_parse_spec_meta_real(self) -> None:
+        """Реальная СО: шифр, ревизия, дата."""
+        if not self.REAL_SPEC.exists():
+            pytest.skip("Реальная СО не найдена")
+
+        meta = parse_spec_meta(self.REAL_SPEC)
+        assert meta == {
+            "spec_code": "АТ-РД-ВК-С-00-СО12",
+            "revision": "РЕВ. 01",
+            "date": "2026-10-07",
+        }
+
+    def test_parse_spec_meta_from_header(self, tmp_path: Path) -> None:
+        """Значения берутся из шапки (справа от подписи)."""
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet["A1"] = "Наименование основного комплекта рабочих чертежей"
+        sheet["B1"] = "АТ-РД-ВК-С-00-СО99"
+        sheet["A2"] = "№ ревизии"
+        sheet["B2"] = "РЕВ. 03"
+        sheet["A3"] = "Дата"
+        sheet["B3"] = datetime(2026, 5, 15)
+        path = tmp_path / "meta.xlsx"
+        workbook.save(path)
+
+        meta = parse_spec_meta(path)
+        assert meta == {
+            "spec_code": "АТ-РД-ВК-С-00-СО99",
+            "revision": "РЕВ. 03",
+            "date": "2026-05-15",
+        }
+
+    def test_parse_spec_meta_from_etalon_layout(self, tmp_path: Path) -> None:
+        """Подпись над значением (как в эталоне ВОР)."""
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet["C1"] = "Наименование основного комплекта рабочих чертежей"
+        sheet["D1"] = "№ ревизии"
+        sheet["E1"] = "Дата"
+        sheet["C2"] = "АТ-РД-ВК-С-00-СО77"
+        sheet["D2"] = "РЕВ. 05"
+        sheet["E2"] = datetime(2026, 7, 1)
+        path = tmp_path / "meta_etalon.xlsx"
+        workbook.save(path)
+
+        meta = parse_spec_meta(path)
+        assert meta == {
+            "spec_code": "АТ-РД-ВК-С-00-СО77",
+            "revision": "РЕВ. 05",
+            "date": "2026-07-01",
+        }

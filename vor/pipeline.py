@@ -35,13 +35,14 @@ from vor.exceptions import (
     ExcelBuildError,
     GroupingError,
     NormalizationError,
+    SpecParseError,
     VorBuilderError,
 )
 from vor.grouper import group_items
 from vor.models import ValidationError, WorkItem
 from vor.name_generator import NameGenerator, TemplateGenerator
 from vor.normalizer import normalize_items
-from vor.spec_parser import parse_spec
+from vor.spec_parser import parse_spec, parse_spec_meta
 from vor.validator import validate
 
 # ====================================================================
@@ -87,6 +88,23 @@ def _extract_spec_code(spec_path: Path) -> str:
         Шифр обозначения без расширения.
     """
     return spec_path.stem
+
+
+def _meta_date(value: str | None) -> date | None:
+    """Разобрать дату из метаданных шапки СО.
+
+    Args:
+        value: Дата в формате YYYY-MM-DD либо None.
+
+    Returns:
+        Объект date или None, если дата отсутствует/некорректна.
+    """
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def _compute_hash(file_path: Path) -> str:
@@ -178,14 +196,22 @@ def generate_vor(
     logger.info("Генерация ВОР: {}", spec_path)
     logger.info("Дисциплина: {}, Генератор: {}", discipline, generator_type)
 
+    # Метаданные из шапки СО (шифр, ревизия, дата)
+    try:
+        meta = parse_spec_meta(spec_path)
+        logger.info("Метаданные СО: {}", meta)
+    except (FileNotFoundError, SpecParseError) as e:
+        logger.warning("Не удалось прочитать шапку СО: {}", e)
+        meta = {}
+
     # Fallback spec_code из имени файла
     if not spec_code:
-        spec_code = _extract_spec_code(spec_path)
+        spec_code = meta.get("spec_code") or _extract_spec_code(spec_path)
         logger.info("SpecCode (из имени): {}", spec_code)
 
-    # Revision по умолчанию
-    revision = revision or "РЕВ. 00"
-    revision_date = revision_date or date.today()
+    # Revision/date — из шапки СО, иначе текущее поведение
+    revision = revision or meta.get("revision") or "РЕВ. 00"
+    revision_date = revision_date or _meta_date(meta.get("date")) or date.today()
 
     # Auto output_path: ВОР-<spec_code>.xlsx
     if output_path is None:
