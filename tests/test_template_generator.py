@@ -436,7 +436,7 @@ class TestReferenceTemplates:
         )
         result = TemplateGenerator(discipline="ВК").generate(wi)
         assert result.startswith("Установка ")
-        assert "Задвижка" in result
+        assert "задвижки" in result.lower()
         assert "VOC4241R2C-100" in result
 
     def test_fallback_uses_name(self):
@@ -557,3 +557,18 @@ def test_no_insulation_suffix_by_default():
     name = gen.generate(wi)
 
     assert "с изоляцией" not in name
+
+
+def test_valve_genitive_declension():
+    """«Установка автоматического воздухоотводчика» (родительный падеж)."""
+    gen = TemplateGenerator(discipline="ВК")
+    wi = _make_work_item(
+        block="Арматура и КИП",
+        type_mark="",
+        name="Автоматический воздухоотводчик",
+        work_type=WorkType.INSTALLATION,
+    )
+
+    name = gen.generate(wi)
+
+    assert name.lower().startswith("установка автоматического воздухоотводчика")

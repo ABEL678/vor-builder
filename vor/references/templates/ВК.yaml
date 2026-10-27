@@ -30,7 +30,7 @@ templates:
       - "Монтаж"
 
   - id: valves
-    pattern: "Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
     conditions:
       block:
         - "Арматура и КИП"

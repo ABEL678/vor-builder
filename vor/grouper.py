@@ -143,6 +143,18 @@ def _group_key(item: SpecItem) -> tuple:
             "",
         )
 
+    if (item.block or "") == "Арматура и КИП" and item.diameter and item.diameter <= 50:
+        # Арматура ≤DN50 — комплектом: марка/единица не дробят группу.
+        return (
+            item.block or "",
+            item.section,
+            (item.name or "").strip().lower(),
+            item.material,
+            item.diameter,
+            "",
+            "",
+        )
+
     if (item.block or "") == "Санитарные приборы":
         # Санприборы: комплект по помещению (room), а не по каждой позиции.
         return (
@@ -375,6 +387,10 @@ def _create_work_item(
 
     if block == "Санитарные приборы":
         # Комплект на помещение: одна строка на room.
+        unit = "компл."
+        quantity = 1.0
+    elif block == "Арматура и КИП" and items[0].diameter and items[0].diameter <= 50:
+        # Арматура ≤DN50 — комплектом.
         unit = "компл."
         quantity = 1.0
 
