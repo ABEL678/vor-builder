@@ -410,6 +410,8 @@ def generate_vor(
                     parsed_data={"count": metrics["parsed_count"]},
                 )
                 logger.info("Спецификация сохранена: spec_id={}", spec_id)
+                db.save_spec_items(spec_id, items)
+                logger.info("Позиции СО сохранены: {} записей", len(items))
 
                 # 2. Сохранить ВОР
                 vor_id = db.save_vor(
@@ -422,6 +424,8 @@ def generate_vor(
                     metrics=metrics,
                 )
                 logger.info("ВОР сохранена: vor_id={}", vor_id)
+                db.save_vor_items(vor_id, work_items)
+                logger.info("Позиции ВОР сохранены: {} записей", len(work_items))
 
                 # 3. Сохранить прослеживаемость
                 if traceability_rows:

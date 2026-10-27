@@ -19,7 +19,14 @@ import pytest
 from openpyxl import load_workbook
 
 from vor.exceptions import SpecParseError
-from vor.models import Discipline, Severity, ValidationError, WorkItem, WorkType
+from vor.models import (
+    Discipline,
+    Severity,
+    SpecItem,
+    ValidationError,
+    WorkItem,
+    WorkType,
+)
 from vor.name_generator import TemplateGenerator
 from vor.pipeline import (
     PipelineResult,
@@ -270,6 +277,19 @@ def test_pipeline_classification_error(tmp_path: Path) -> None:
         )
 
 
+def _spec_item(row_id: int = 1) -> SpecItem:
+    """Минимальная SpecItem для тестов сохранения в БД."""
+    return SpecItem(
+        row_id=row_id,
+        section="В1",
+        type_mark="Труба стальная DN50",
+        name="Труба",
+        unit="м",
+        quantity=10.0,
+        block="Трубопроводы",
+    )
+
+
 def test_pipeline_db_save(tmp_path: Path, mock_work_items: list[WorkItem]) -> None:
     """Сохранение spec + vor + traceability в БД."""
     mock_spec_file = tmp_path / "СО_ВК.xlsx"
@@ -277,7 +297,7 @@ def test_pipeline_db_save(tmp_path: Path, mock_work_items: list[WorkItem]) -> No
     db_file = tmp_path / "vor.db"
 
     with (
-        patch("vor.pipeline.parse_spec", return_value=[MagicMock()]),
+        patch("vor.pipeline.parse_spec", return_value=[_spec_item()]),
         patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
         patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
         patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
@@ -312,6 +332,74 @@ def test_pipeline_db_save(tmp_path: Path, mock_work_items: list[WorkItem]) -> No
 
         trace = db.get_traceability(result.vor_id)
         assert len(trace) == 2  # 2 WorkItem с source_row_ids
+
+
+def test_generate_vor_saves_spec_items(
+    tmp_path: Path, mock_work_items: list[WorkItem]
+) -> None:
+    """generate_vor сохраняет позиции СО в spec_items."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+    db_file = tmp_path / "vor.db"
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[_spec_item(1), _spec_item(2)]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="АТ-РД-ВК-С-00",
+            revision="РЕВ. 01",
+            output_path=tmp_path / "ВОР.xlsx",
+            db_path=db_file,
+        )
+
+    from vor.db import Database
+
+    assert result.spec_id is not None
+    with Database(db_file) as db:
+        items = db.get_spec_items(result.spec_id)
+    assert len(items) == 2
+    assert items[0]["row_id"] == 1
+
+
+def test_generate_vor_saves_vor_items(
+    tmp_path: Path, mock_work_items: list[WorkItem]
+) -> None:
+    """generate_vor сохраняет позиции ВОР в vor_items."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+    db_file = tmp_path / "vor.db"
+
+    with (
+        patch("vor.pipeline.parse_spec", return_value=[_spec_item()]),
+        patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+        patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+        patch("vor.pipeline.group_items", side_effect=lambda x, d: mock_work_items),
+        patch("vor.pipeline.validate", return_value=[]),
+        patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+    ):
+        result = generate_vor(
+            spec_path=mock_spec_file,
+            discipline="ВК",
+            spec_code="АТ-РД-ВК-С-00",
+            revision="РЕВ. 01",
+            output_path=tmp_path / "ВОР.xlsx",
+            db_path=db_file,
+        )
+
+    from vor.db import Database
+
+    assert result.vor_id is not None
+    with Database(db_file) as db:
+        items = db.get_vor_items(result.vor_id)
+    assert len(items) == len(mock_work_items)
+    assert items[0]["work_name"] == mock_work_items[0].work_name
 
 
 def test_pipeline_no_db(tmp_path: Path, mock_work_items: list[WorkItem]) -> None:
