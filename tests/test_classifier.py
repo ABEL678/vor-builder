@@ -474,3 +474,21 @@ def test_classify_missing_discipline_file():
             ],
             "НД",
         )
+
+
+def test_flange_by_category():
+    """category СО переопределяет паттерны: фланец остаётся там, где он в СО."""
+    equipment = _make_item(
+        1,
+        "Фланец стальной",
+        "Фланец стальной плоский приварной тип 01 PN16 DN100",
+    )
+    equipment.category = "Оборудование"
+    valves = equipment.model_copy(
+        update={"row_id": 2, "category": "Трубопроводная арматура"}
+    )
+
+    result = classify_items([equipment, valves], "ВК")
+
+    assert result[0].block == "Оборудование"
+    assert result[1].block == "Трубопроводная арматура"

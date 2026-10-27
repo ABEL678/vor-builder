@@ -153,6 +153,23 @@ class TestNormalizeItem:
         assert result.diameter == 50
         assert result.unit == "м.п."
 
+    def test_normalize_preserves_category(self) -> None:
+        """category (раздел СО) не теряется при нормализации."""
+        item = SpecItem(
+            row_id=1,
+            section="В1",
+            category="Оборудование",
+            type_mark="Фланец стальной",
+            name="Фланец стальной плоский приварной DN125 PN10",
+            unit="шт.",
+            quantity=2.0,
+            source_sheet="СО-1",
+        )
+
+        result = normalize_item(item)
+
+        assert result.category == "Оборудование"
+
     def test_normalize_diameter_dn50(self, sample_spec_item: SpecItem) -> None:
         """ "⌀50" → diameter=50."""
         result = normalize_item(sample_spec_item)

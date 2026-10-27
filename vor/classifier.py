@@ -92,6 +92,41 @@ def _load_block_patterns(discipline: str) -> dict[str, dict]:
         ) from err
 
 
+def _is_fitting_text(text: str) -> bool:
+    """Проверить, что текст — фасонное изделие (не арматура).
+
+    Противопожарные муфты и компенсаторы (в т.ч. «гибкая вставка»)
+    остаются в арматуре — как в эталоне.
+
+    Args:
+        text: Нижний регистр «type_mark name».
+
+    Returns:
+        True, если позиция — фасонное изделие.
+    """
+    if any(
+        word in text for word in ("противопожарн", "компенсатор", "воздухоотводчик")
+    ):
+        return False
+    patterns = (
+        "отвод ",
+        "тройник",
+        "переход",
+        "переходник",
+        "муфта",
+        "колено",
+        "вставка",
+        "заглушка",
+        "соединение",
+        "угольник",
+        "крестовина",
+        "ниппель",
+        "фланцевый переход",
+        "монтажный комплект",
+    )
+    return any(pattern in text for pattern in patterns)
+
+
 def _match_block(item: SpecItem, blocks: dict) -> str | None:
     """Найти блок по patterns.
 
@@ -106,6 +141,31 @@ def _match_block(item: SpecItem, blocks: dict) -> str | None:
         Canonical name блока или None.
     """
     text = f"{item.type_mark} {item.name}".lower()
+
+    # Водомерные узлы: в СО отдельного раздела нет (счётчики лежат
+    # в «Трубопроводной арматуре»), а в эталоне — отдельный блок.
+    for _key, info in blocks.items():
+        if info["canonical"] != "Водомерные узлы":
+            continue
+        for pattern in info["patterns"]:
+            if pattern.lower() in text:
+                return info["canonical"]
+
+    if item.category:
+        canonicals = {info["canonical"] for info in blocks.values()}
+        if item.category in canonicals:
+            # Фасонные изделия из раздела «Трубопроводная арматура»
+            # уходят в «Трубопроводы», чтобы grouper поглотил их
+            # в монтаж труб (эталон: отдельных строк нет).
+            if item.category == "Трубопроводная арматура" and (_is_fitting_text(text)):
+                return "Трубопроводы"
+
+            logger.debug(
+                "Блок по категории СО: row={} → '{}'",
+                item.row_id,
+                item.category,
+            )
+            return item.category
 
     for _key, info in blocks.items():
         for pattern in info["patterns"]:

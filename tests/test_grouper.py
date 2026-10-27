@@ -726,3 +726,29 @@ def test_absorb_fittings_before_insulation():
     assert len(result) == 1
     assert result[0].source_row_ids == [1]
     assert result[0].has_insulation is True
+
+
+def test_group_key_ignores_category():
+    """category не входит в _group_key: разная категория не дробит группу."""
+    items = []
+    for row_id, category in ((1, "Оборудование"), (2, "Трубопроводная арматура")):
+        item = SpecItem(
+            row_id=row_id,
+            section="В1",
+            category=category,
+            code="",
+            type_mark="ГОСТ 33259-2015",
+            name="Фланец стальной плоский приварной",
+            unit="шт.",
+            quantity=2.0,
+            material="углеродистая сталь",
+            diameter=100,
+            source_sheet="Лист 1",
+        )
+        item.block = "Оборудование"
+        items.append(item)
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].source_row_ids == [1, 2]

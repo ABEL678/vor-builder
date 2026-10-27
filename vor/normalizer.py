@@ -94,6 +94,7 @@ def normalize_item(item: SpecItem) -> SpecItem:
     return SpecItem(
         row_id=item.row_id,
         section=cleaned["section"],
+        category=item.category,
         code=cleaned["code"],
         material=material,
         diameter=diameter,

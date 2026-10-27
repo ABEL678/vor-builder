@@ -49,6 +49,21 @@ _FORMAT_CHARS = "\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\uf
 # Универсальный признак системы: «В1», «К1», «ОВ2», «В3.3.1».
 _SYSTEM_RE = re.compile(r"^[А-ЯЁA-Z]{1,4}\d", re.IGNORECASE)
 
+# Категории (разделы) СО → канонические блоки ВОР.
+# Ключи — в нижнем регистре, сравнение по startswith: строка-заголовок
+# может содержать дополнительные значения из соседних колонок.
+_CATEGORIES: dict[str, str] = {
+    "оборудование": "Оборудование",
+    "трубопроводная арматура": "Трубопроводная арматура",
+    "водомерные узлы": "Водомерные узлы",
+    "трубопроводы": "Трубопроводы",
+    "тепловая изоляция": "Тепловая изоляция",
+    "конструкции теплоизоляционные": "Тепловая изоляция",
+    "санитарные приборы": "Санитарные приборы",
+    "соединительные детали трубопроводов": "Трубопроводная арматура",
+    "соединительные детали трубопровода": "Трубопроводная арматура",
+}
+
 # Ключевые слова для поиска заголовков колонок
 _KEYWORDS: dict[str, list[str]] = {
     "type_mark": ["тип", "марка", "тип/марка"],
@@ -612,6 +627,7 @@ def _extract_items(
     data: dict[str, list[Any]] = {
         "row_id": [],
         "section": [],
+        "category": [],
         "code": [],
         "type_mark": [],
         "name": [],
@@ -622,6 +638,8 @@ def _extract_items(
 
     # Текущая секция для ffill
     current_section = ""
+    # Текущая категория (раздел СО) для ffill
+    current_category = ""
 
     # Пропускаем строку заголовка (индекс 0)
     for row_idx in range(1, len(df)):
@@ -632,8 +650,22 @@ def _extract_items(
         # перекрывать название системы.
         if row_idx in section_map:
             candidate_section = section_map[row_idx]
+            candidate_clean = _clean_text(candidate_section).lower()
+
+            # Категорийные заголовки («Оборудование», «Трубопроводы»…)
+            # задают категорию, но не перекрывают название системы.
+            matched_category = None
+            for key, canonical in _CATEGORIES.items():
+                if candidate_clean.startswith(key):
+                    matched_category = canonical
+                    break
+            if matched_category is not None:
+                current_category = matched_category
+                continue
+
             if not current_section or _looks_like_system_section(candidate_section):
                 current_section = candidate_section
+                current_category = ""
             continue
 
         # Извлекаем значения
@@ -660,6 +692,7 @@ def _extract_items(
         # row_id = номер строки в Excel (соответствует row_idx)
         data["row_id"].append(row_idx)
         data["section"].append(section)
+        data["category"].append(current_category)
         data["code"].append(code)
         data["type_mark"].append(type_mark)
         data["name"].append(name)
@@ -804,6 +837,11 @@ def _to_spec_items(
         item = SpecItem(
             row_id=row_id,
             section=str(row["section"]).strip(),
+            category=(
+                str(row["category"]).strip() or None
+                if "category" in df.columns
+                else None
+            ),
             code=code,
             type_mark=type_mark,
             name=name,

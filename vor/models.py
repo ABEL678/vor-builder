@@ -78,6 +78,10 @@ class SpecItem(BaseModel):
 
     row_id: int = Field(..., ge=0, description="Номер строки в СО")
     section: str = Field(..., min_length=1, description="Раздел/система")
+    category: str | None = Field(
+        default=None,
+        description="Раздел СО (Оборудование / Трубопроводная арматура / …)",
+    )
     code: str = Field(default="", description="Код обозначения")
     material: str | None = Field(
         default=None, description="Каноническое название материала"

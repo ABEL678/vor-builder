@@ -13,6 +13,7 @@ import pytest
 
 from vor.exceptions import SpecParseError
 from vor.models import SpecItem
+from vor.normalizer import normalize_items
 from vor.spec_parser import _filter_items, parse_spec, parse_spec_sheet
 
 # ====================================================================
@@ -627,3 +628,54 @@ class TestPositionalScheme:
         assert names == ["Труба стальная", "Кран шаровый"]
         assert items[0].section == "В1 - Водопровод"
         assert items[1].section == "В2 - Пожаротушение"
+
+
+# ====================================================================
+# КАТЕГОРИЯ СО (2.11v)
+# ====================================================================
+
+
+class TestCategory:
+    """category — раздел СО, не система."""
+
+    REAL_SPEC = Path("data/input/АТ-РД-ВК-С-00-СО12.xlsx")
+
+    def test_parse_real_spec_category(self) -> None:
+        """Реальная СО: category заполнена и соответствует разделу."""
+        if not self.REAL_SPEC.exists():
+            pytest.skip("Реальная СО не найдена")
+
+        items = parse_spec(self.REAL_SPEC)
+        assert items
+
+        filled = [item for item in items if item.category]
+        assert len(filled) / len(items) >= 0.95
+
+        allowed = {
+            "Оборудование",
+            "Трубопроводная арматура",
+            "Водомерные узлы",
+            "Трубопроводы",
+            "Тепловая изоляция",
+            "Санитарные приборы",
+        }
+        assert {item.category for item in items} <= allowed
+
+        equipment_flange = next(
+            item
+            for item in items
+            if item.name.startswith("Фланец стальной плоский приварной DN125 PN10")
+        )
+        assert equipment_flange.category == "Оборудование"
+
+        valve_flange = next(
+            item
+            for item in items
+            if item.name.startswith(
+                "Фланец стальной плоский приварной тип 01 PN10 DN150"
+            )
+        )
+        assert valve_flange.category == "Трубопроводная арматура"
+
+        normalized = normalize_items(items)
+        assert [it.category for it in normalized] == [it.category for it in items]
