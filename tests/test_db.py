@@ -690,6 +690,7 @@ class TestItems:
                 work_name="Установка крана DN50",
                 unit="шт.",
                 quantity=2.0,
+                room="С.П1.01.036",
             ),
         ]
 
@@ -718,6 +719,7 @@ class TestItems:
         assert items[0]["source_row_ids"] == [1]
         assert items[0]["work_name"] == "Монтаж трубы DN50"
         assert items[0]["is_pnr"] is False
+        assert items[1]["room"] == "С.П1.01.036"
 
     def test_update_specification(self, db: Database):
         """update_specification меняет ревизию/статус/count."""

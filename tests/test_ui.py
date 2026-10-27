@@ -98,6 +98,7 @@ class _FakeDB:
                 "diameter": 50,
                 "is_pnr": False,
                 "is_complex": False,
+                "room": "С.П1.01.036",
             },
             {
                 "system": "В1",
@@ -1620,3 +1621,16 @@ async def test_load_vor_positions_not_found(user, monkeypatch):
     user.find(kind=ui.button, content="Показать").trigger("click", 99)
 
     await user.should_see("не найдена")
+
+
+async def test_load_vor_positions_room(user, monkeypatch):
+    """При загрузке из vor_items помещение (room) сохраняется в WorkItem."""
+    fake_db = _FakeDB()
+    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Показать").trigger("click", 37)
+
+    assert generation._work_items is not None
+    assert generation._work_items[0].room == "С.П1.01.036"

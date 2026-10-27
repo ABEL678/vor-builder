@@ -172,7 +172,8 @@ CREATE TABLE IF NOT EXISTS vor_items (
     material TEXT,
     diameter INTEGER,
     is_pnr INTEGER DEFAULT 0,
-    is_complex INTEGER DEFAULT 0
+    is_complex INTEGER DEFAULT 0,
+    room TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_vor_items_vor_id
     ON vor_items(vor_id);
@@ -227,7 +228,22 @@ class Database:
         # Создаём таблицы
         self._conn.executescript(DDL)
         self._conn.commit()
+        self._migrate_vor_items_room()
         logger.debug("БД открыта: {}", self._db_path)
+
+    def _migrate_vor_items_room(self) -> None:
+        """Добавить vor_items.room в существующую БД (миграция)."""
+        columns = {
+            row["name"] for row in self._conn.execute("PRAGMA table_info(vor_items)")
+        }
+        if "room" in columns:
+            return
+        try:
+            self._conn.execute("ALTER TABLE vor_items ADD COLUMN room TEXT")
+            self._conn.commit()
+            logger.info("Миграция: vor_items.room добавлена")
+        except sqlite3.OperationalError as exc:
+            logger.warning("Миграция vor_items.room: {}", exc)
 
     def close(self) -> None:
         """Закрыть соединение."""
@@ -597,6 +613,7 @@ class Database:
                 item.diameter,
                 1 if item.is_pnr else 0,
                 1 if item.is_complex else 0,
+                item.room,
             )
             for idx, item in enumerate(items)
         ]
@@ -607,8 +624,8 @@ class Database:
                 INSERT INTO vor_items
                     (vor_id, idx, system, block, work_type, work_name, unit,
                      quantity, source_row_ids, type_mark, material, diameter,
-                     is_pnr, is_complex)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     is_pnr, is_complex, room)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 rows,
             )
