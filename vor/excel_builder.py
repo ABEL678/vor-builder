@@ -51,6 +51,7 @@ _NOTE_TITLE_FONT = Font(name="Arial", size=12, bold=True)
 _HEADER_FILL = PatternFill("solid", fgColor="FFD0CFCF")
 _COLUMN_HEADER_FILL = PatternFill("solid", fgColor="FFBDD7EE")
 _SECTION_FILL = PatternFill("solid", fgColor="FFFFE699")
+_BLOCK_FILL = PatternFill("solid", fgColor="FFDEEBF7")
 
 _THIN_BORDER = Border(
     left=Side(style="thin"),
@@ -251,11 +252,13 @@ def _apply_data(ws, items: list[WorkItem]) -> list[tuple[int, int]]:
 
         # Строка раздела (system) — только в начале системы
         if idx == 0 or group_order[idx - 1][0] != system:
-            ws.cell(row=row, column=3, value=system)
+            cell_c = ws.cell(row=row, column=3, value=system)
+            cell_c.fill = _SECTION_FILL
             row += 1
 
         # Строка блока
-        ws.cell(row=row, column=3, value=block)
+        cell_c = ws.cell(row=row, column=3, value=block)
+        cell_c.fill = _BLOCK_FILL
         row += 1
 
         # Позиции
@@ -317,8 +320,6 @@ def _apply_formatting(ws) -> None:
             cell_c.font = _SECTION_FONT if is_separator else _NORMAL_FONT
             cell_c.alignment = _LEFT_WRAP_ALIGN
             cell_c.border = _THIN_BORDER
-            if is_separator:
-                cell_c.fill = _SECTION_FILL
 
         if cell_d.value is not None:
             cell_d.font = _NORMAL_FONT

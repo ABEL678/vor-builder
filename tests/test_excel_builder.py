@@ -278,6 +278,65 @@ def test_note_sheet_is_human_readable(
     assert "GEN-" not in text
 
 
+def test_block_fill_differs_from_system(tmp_path: Path) -> None:
+    """Система FFFFE699, блок FFDEEBF7, позиция без заливки."""
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Оборудование",
+            system="В1",
+            work_name="Монтаж установки",
+            unit="шт.",
+            quantity=1.0,
+            work_type=WorkType.MONTAGE,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Трубопроводная арматура",
+            system="В1",
+            work_name="Установка крана DN50",
+            unit="шт.",
+            quantity=2.0,
+            work_type=WorkType.INSTALLATION,
+        ),
+        WorkItem(
+            source_row_ids=[3],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1",
+            work_name="Монтаж трубы DN50",
+            unit="м.п.",
+            quantity=10.0,
+            work_type=WorkType.MONTAGE,
+        ),
+    ]
+
+    output = tmp_path / "fills.xlsx"
+    build_vor(items, "CODE", "РЕВ. 01", "2026-10-07", output, discipline="ВК")
+
+    wb = load_workbook(output)
+    ws = wb["ВК"]
+
+    assert ws["C5"].value == "В1"
+    assert ws["C5"].fill.fgColor.rgb == "FFFFE699"
+    assert ws["C6"].value == "Оборудование"
+    assert ws["C6"].fill.fgColor.rgb == "FFDEEBF7"
+    assert ws["C7"].fill.patternType is None
+
+    block_rows = {
+        ws.cell(row=row, column=3).value: row
+        for row in range(5, ws.max_row + 1)
+        if ws.cell(row=row, column=3).value
+        and ws.cell(row=row, column=4).value is None
+        and ws.cell(row=row, column=5).value is None
+    }
+    for block in ("Оборудование", "Трубопроводная арматура", "Трубопроводы"):
+        row = block_rows[block]
+        assert ws.cell(row=row, column=3).fill.fgColor.rgb == "FFDEEBF7"
+
+
 def test_note_sheet_human_block_names(tmp_path: Path) -> None:
     """Названия блоков в записке — человеческие."""
     items = [
