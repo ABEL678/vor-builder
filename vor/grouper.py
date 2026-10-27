@@ -32,10 +32,9 @@ _QUANTITY_COEFF_BLOCKS = ("Воздуховоды",)
 # Маппинг блока на тип работ
 _BLOCK_TO_WORK_TYPE: dict[str, WorkType] = {
     "Оборудование": WorkType.MONTAGE,
-    "Трубопроводная арматура": WorkType.INSTALLATION,
-    "Водомерные узлы": WorkType.INSTALLATION,
+    "Арматура и КИП": WorkType.INSTALLATION,
     "Трубопроводы": WorkType.MONTAGE,
-    "Тепловая изоляция": WorkType.MONTAGE,
+    "Тепловая изоляция трубопроводов": WorkType.MONTAGE,
     "Санитарные приборы": WorkType.INSTALLATION,
 }
 
@@ -261,7 +260,9 @@ def _absorb_insulation(
         if diameter is None:
             continue
 
-        if block == "Тепловая изоляция" and not _is_duct_cover(group_list):
+        if block == "Тепловая изоляция трубопроводов" and not _is_duct_cover(
+            group_list
+        ):
             insulation_by_diameter[diameter].append(key)
 
         if block == "Трубопроводы":

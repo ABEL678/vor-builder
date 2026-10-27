@@ -294,7 +294,7 @@ def test_block_fill_differs_from_system(tmp_path: Path) -> None:
         WorkItem(
             source_row_ids=[2],
             discipline=Discipline.ВК,
-            block="Трубопроводная арматура",
+            block="Арматура и КИП",
             system="В1",
             work_name="Установка крана DN50",
             unit="шт.",
@@ -332,7 +332,7 @@ def test_block_fill_differs_from_system(tmp_path: Path) -> None:
         and ws.cell(row=row, column=4).value is None
         and ws.cell(row=row, column=5).value is None
     }
-    for block in ("Оборудование", "Трубопроводная арматура", "Трубопроводы"):
+    for block in ("Оборудование", "Арматура и КИП", "Трубопроводы"):
         row = block_rows[block]
         assert ws.cell(row=row, column=3).fill.fgColor.rgb == "FFDEEBF7"
 
@@ -343,7 +343,7 @@ def test_note_sheet_human_block_names(tmp_path: Path) -> None:
         WorkItem(
             source_row_ids=[1],
             discipline=Discipline.ВК,
-            block="Трубопроводная арматура",
+            block="Арматура и КИП",
             system="В1",
             work_name="Установка крана DN50",
             unit="шт.",
@@ -353,7 +353,7 @@ def test_note_sheet_human_block_names(tmp_path: Path) -> None:
         WorkItem(
             source_row_ids=[2],
             discipline=Discipline.ВК,
-            block="Тепловая изоляция",
+            block="Тепловая изоляция трубопроводов",
             system="В1",
             work_name="Изоляция трубопровода DN50",
             unit="м.п.",
@@ -378,6 +378,7 @@ def test_note_sheet_human_block_names(tmp_path: Path) -> None:
     assert "Тепловая изоляция трубопроводов" in values
     assert "Трубопроводная арматура" not in values
     assert "Тепловая изоляция" not in values
+    assert "Водомерные узлы" not in values
 
 
 def test_cover_note_b_width(tmp_path: Path, sample_items: list[WorkItem]) -> None:

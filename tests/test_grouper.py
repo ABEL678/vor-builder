@@ -106,8 +106,8 @@ def test_group_pipes(sample_pipe_items):
 def test_group_valves(sample_valve_items):
     """Краны с одинаковым type_mark → 1 WorkItem."""
     items = sample_valve_items
-    items[0].block = "Трубопроводная арматура"
-    items[1].block = "Трубопроводная арматура"
+    items[0].block = "Арматура и КИП"
+    items[1].block = "Арматура и КИП"
     result = group_items(items, "ВК")
     assert len(result) == 1
 
@@ -370,8 +370,8 @@ def test_no_7_percent_for_pipes():
 def test_group_quantity_no_7_percent(sample_valve_items):
     """Арматура: quantity без 7%."""
     items = sample_valve_items
-    items[0].block = "Трубопроводная арматура"
-    items[1].block = "Трубопроводная арматура"
+    items[0].block = "Арматура и КИП"
+    items[1].block = "Арматура и КИП"
     result = group_items(items, "ВК")
     # 5 + 3 = 8 (без коэффициента)
     assert result[0].quantity == 8.0
@@ -414,7 +414,7 @@ def test_group_absorb_insulation():
         diameter=50,
         source_sheet="Лист 1",
     )
-    insulation_item.block = "Тепловая изоляция"
+    insulation_item.block = "Тепловая изоляция трубопроводов"
 
     result = group_items([pipe_item, insulation_item], "ВК")
     # Только 1 WorkItem (трубы с поглощённой изоляцией)
@@ -452,7 +452,7 @@ def test_group_insulation_duct_cover():
         diameter=50,
         source_sheet="Лист 1",
     )
-    duct_cover_item.block = "Тепловая изоляция"
+    duct_cover_item.block = "Тепловая изоляция трубопроводов"
 
     result = group_items([pipe_item, duct_cover_item], "ВК")
     # 2 WorkItem (трубы + окожушка)
@@ -461,7 +461,7 @@ def test_group_insulation_duct_cover():
     pipes_wi = [w for w in result if w.block == "Трубопроводы"][0]
     assert pipes_wi.has_insulation is False
     # Окожушка осталась отдельной строкой
-    cover_wi = [w for w in result if w.block == "Тепловая изоляция"][0]
+    cover_wi = [w for w in result if w.block == "Тепловая изоляция трубопроводов"][0]
     assert cover_wi.has_insulation is False
 
 
@@ -497,7 +497,7 @@ def _insulation(row_id: int, section: str, diameter: int) -> SpecItem:
         diameter=diameter,
         source_sheet="Лист 1",
     )
-    item.block = "Тепловая изоляция"
+    item.block = "Тепловая изоляция трубопроводов"
     return item
 
 
@@ -532,7 +532,7 @@ def test_group_insulation_without_pipes():
 
     assert len(result) == 2
     pipes_wi = [w for w in result if w.block == "Трубопроводы"][0]
-    ins_wi = [w for w in result if w.block == "Тепловая изоляция"][0]
+    ins_wi = [w for w in result if w.block == "Тепловая изоляция трубопроводов"][0]
     assert pipes_wi.has_insulation is False
     assert ins_wi.has_insulation is False
     assert ins_wi.quantity == pytest.approx(5.0)
@@ -569,7 +569,7 @@ def test_group_preserves_order():
             source_sheet="Лист 1",
         ),
     ]
-    items[0].block = "Трубопроводная арматура"
+    items[0].block = "Арматура и КИП"
     items[1].block = "Трубопроводы"
     result = group_items(items, "ВК")
     # Первая WorkItem должна иметь min row_id = 1 (трубы)
@@ -646,14 +646,14 @@ def test_block_to_work_type_matches_reference():
     from vor.models import WorkType
 
     assert _BLOCK_TO_WORK_TYPE["Оборудование"] == WorkType.MONTAGE
-    assert _BLOCK_TO_WORK_TYPE["Трубопроводная арматура"] == WorkType.INSTALLATION
-    assert _BLOCK_TO_WORK_TYPE["Водомерные узлы"] == WorkType.INSTALLATION
+    assert _BLOCK_TO_WORK_TYPE["Арматура и КИП"] == WorkType.INSTALLATION
     assert _BLOCK_TO_WORK_TYPE["Трубопроводы"] == WorkType.MONTAGE
-    assert _BLOCK_TO_WORK_TYPE["Тепловая изоляция"] == WorkType.MONTAGE
+    assert _BLOCK_TO_WORK_TYPE["Тепловая изоляция трубопроводов"] == WorkType.MONTAGE
     assert _BLOCK_TO_WORK_TYPE["Санитарные приборы"] == WorkType.INSTALLATION
 
-    assert "Арматура и КИП" not in _BLOCK_TO_WORK_TYPE
-    assert "Тепловая изоляция трубопроводов" not in _BLOCK_TO_WORK_TYPE
+    assert "Трубопроводная арматура" not in _BLOCK_TO_WORK_TYPE
+    assert "Водомерные узлы" not in _BLOCK_TO_WORK_TYPE
+    assert "Тепловая изоляция" not in _BLOCK_TO_WORK_TYPE
     assert "Крепёж и подвески" not in _BLOCK_TO_WORK_TYPE
 
 
@@ -709,7 +709,7 @@ def _make_insulation(row_id: int, section: str, dn: int = 50) -> SpecItem:
         diameter=dn,
         source_sheet="Лист 1",
     )
-    item.block = "Тепловая изоляция"
+    item.block = "Тепловая изоляция трубопроводов"
     return item
 
 
@@ -753,7 +753,7 @@ def test_absorb_fittings_before_insulation():
 def test_group_key_ignores_category():
     """category не входит в _group_key: разная категория не дробит группу."""
     items = []
-    for row_id, category in ((1, "Оборудование"), (2, "Трубопроводная арматура")):
+    for row_id, category in ((1, "Оборудование"), (2, "Арматура и КИП")):
         item = SpecItem(
             row_id=row_id,
             section="В1",

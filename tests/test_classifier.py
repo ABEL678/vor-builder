@@ -118,9 +118,9 @@ def test_classify_pipes(sample_items):
 
 
 def test_classify_valves(sample_items):
-    """Позиция с type_mark='кран шаровой' → 'Трубопроводная арматура'."""
+    """Позиция с type_mark='кран шаровой' → 'Арматура и КИП'."""
     items = classify_items(sample_items, "ВК")
-    assert items[2].block == "Трубопроводная арматура"
+    assert items[2].block == "Арматура и КИП"
 
 
 def test_classify_fittings():
@@ -140,9 +140,9 @@ def test_classify_fittings():
 
 
 def test_classify_insulation(sample_items):
-    """Позиция с type_mark='изоляция минвата' → 'Тепловая изоляция'."""
+    """Позиция с type_mark='изоляция минвата' → 'Тепловая изоляция трубопроводов'."""
     items = classify_items(sample_items, "ВК")
-    assert items[3].block == "Тепловая изоляция"
+    assert items[3].block == "Тепловая изоляция трубопроводов"
 
 
 def test_classify_supports(sample_items):
@@ -261,7 +261,7 @@ def _make_item(row_id: int, type_mark: str, name: str) -> SpecItem:
 
 
 def test_rwl_to_insulation():
-    """RWL/минераловатные цилиндры → «Тепловая изоляция», не трубы."""
+    """RWL/минераловатные цилиндры → «Тепловая изоляция трубопроводов», не трубы."""
     items = [
         _make_item(
             1,
@@ -278,12 +278,12 @@ def test_rwl_to_insulation():
 
     result = classify_items(items, "ВК")
 
-    assert result[0].block == "Тепловая изоляция"
-    assert result[1].block == "Тепловая изоляция"
+    assert result[0].block == "Тепловая изоляция трубопроводов"
+    assert result[1].block == "Тепловая изоляция трубопроводов"
 
 
 def test_mineral_cylinders():
-    """«Цилиндры минераловатные» без марки → «Тепловая изоляция»."""
+    """«Цилиндры минераловатные» без марки → «Тепловая изоляция трубопроводов»."""
     items = [
         _make_item(
             1,
@@ -294,7 +294,7 @@ def test_mineral_cylinders():
 
     result = classify_items(items, "ВК")
 
-    assert result[0].block == "Тепловая изоляция"
+    assert result[0].block == "Тепловая изоляция трубопроводов"
 
 
 def test_pipe_for_pipeline_not_misclassified():
@@ -313,7 +313,7 @@ def test_pipe_for_pipeline_not_misclassified():
 
 
 def test_flange_to_valves():
-    """Фланец → «Трубопроводная арматура» (не «Оборудование»)."""
+    """Фланец → «Арматура и КИП» (не «Оборудование»)."""
     items = [
         _make_item(
             1,
@@ -324,7 +324,7 @@ def test_flange_to_valves():
 
     result = classify_items(items, "ВК")
 
-    assert result[0].block == "Трубопроводная арматура"
+    assert result[0].block == "Арматура и КИП"
 
 
 def test_otvod_to_pipes():
@@ -358,7 +358,7 @@ def test_troynik_to_pipes():
 
 
 def test_kompensator_to_valves():
-    """Компенсатор → «Трубопроводная арматура» (было «Оборудование»)."""
+    """Компенсатор → «Арматура и КИП» (было «Оборудование»)."""
     items = [
         _make_item(
             1,
@@ -369,7 +369,7 @@ def test_kompensator_to_valves():
 
     result = classify_items(items, "ВК")
 
-    assert result[0].block == "Трубопроводная арматура"
+    assert result[0].block == "Арматура и КИП"
 
 
 def test_classify_new_vk_patterns():
@@ -410,8 +410,8 @@ def test_classify_new_vk_patterns():
     result = classify_items(items, "ВК")
 
     assert result[0].block == "Оборудование"
-    assert result[1].block == "Трубопроводная арматура"
-    assert result[2].block == "Трубопроводная арматура"
+    assert result[1].block == "Арматура и КИП"
+    assert result[2].block == "Арматура и КИП"
 
 
 # ========================
@@ -485,13 +485,13 @@ def test_flange_by_category():
     )
     equipment.category = "Оборудование"
     valves = equipment.model_copy(
-        update={"row_id": 2, "category": "Трубопроводная арматура"}
+        update={"row_id": 2, "category": "Арматура и КИП"}
     )
 
     result = classify_items([equipment, valves], "ВК")
 
     assert result[0].block == "Оборудование"
-    assert result[1].block == "Трубопроводная арматура"
+    assert result[1].block == "Арматура и КИП"
 
 
 def test_patrubok_stays_pipes():
@@ -513,7 +513,7 @@ def test_patrubok_stays_pipes():
 
 def _valve_item(row_id: int, name: str):
     item = _make_item(row_id, name, name)
-    item.category = "Трубопроводная арматура"
+    item.category = "Арматура и КИП"
     return item
 
 

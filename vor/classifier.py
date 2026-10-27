@@ -168,19 +168,10 @@ def _match_block(item: SpecItem, blocks: dict) -> str | None:
     """
     text = f"{item.type_mark} {item.name}".lower()
 
-    # Водомерные узлы: в СО отдельного раздела нет (счётчики лежат
-    # в «Трубопроводной арматуре»), а в эталоне — отдельный блок.
-    for _key, info in blocks.items():
-        if info["canonical"] != "Водомерные узлы":
-            continue
-        for pattern in info["patterns"]:
-            if pattern.lower() in text:
-                return info["canonical"]
-
     if any(pattern in text for pattern in _PIPE_OVERRIDE_PATTERNS):
         # «Ревизия» — только из арматуры/соединительных деталей.
         if "ревизия" in text and item.category not in (
-            "Трубопроводная арматура",
+            "Арматура и КИП",
             "Соединительные детали трубопроводов",
         ):
             pass
@@ -198,7 +189,7 @@ def _match_block(item: SpecItem, blocks: dict) -> str | None:
             # Фасонные изделия из раздела «Трубопроводная арматура»
             # уходят в «Трубопроводы», чтобы grouper поглотил их
             # в монтаж труб (эталон: отдельных строк нет).
-            if item.category == "Трубопроводная арматура" and (_is_fitting_text(text)):
+            if item.category == "Арматура и КИП" and (_is_fitting_text(text)):
                 return "Трубопроводы"
 
             logger.debug(

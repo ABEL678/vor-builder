@@ -241,7 +241,7 @@ def test_material_present_skips_other_blocks(valid_work_item):
     valid_work_item.block = "Оборудование"
     valid_work_item.material = None
     errors = _CHECKS["material_present"](
-        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
+        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция трубопроводов"]}
     )
     assert errors == []
 
@@ -251,7 +251,7 @@ def test_material_present_checked_for_pipes(valid_work_item):
     valid_work_item.block = "Трубопроводы"
     valid_work_item.material = None
     errors = _CHECKS["material_present"](
-        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
+        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция трубопроводов"]}
     )
     assert len(errors) == 1
 
@@ -265,7 +265,7 @@ def test_gen_003_pipes_only(valid_work_item):
         valid_work_item, {"blocks": ["Трубопроводы"]}
     )
 
-    valid_work_item.block = "Тепловая изоляция"
+    valid_work_item.block = "Тепловая изоляция трубопроводов"
     insulation_errors = _CHECKS["material_present"](
         valid_work_item, {"blocks": ["Трубопроводы"]}
     )
@@ -296,20 +296,20 @@ def test_diameter_present_fail(valid_work_item):
 
 def test_diameter_present_skips_other_blocks(valid_work_item):
     """Блок вне params.blocks — диаметр не требуется."""
-    valid_work_item.block = "Трубопроводная арматура"
+    valid_work_item.block = "Арматура и КИП"
     valid_work_item.diameter = None
     errors = _CHECKS["diameter_present"](
-        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
+        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция трубопроводов"]}
     )
     assert errors == []
 
 
 def test_diameter_present_checked_for_insulation(valid_work_item):
-    """Блок «Тепловая изоляция» входит в params.blocks — проверяется."""
-    valid_work_item.block = "Тепловая изоляция"
+    """Блок «Тепловая изоляция трубопроводов» входит в params.blocks — проверяется."""
+    valid_work_item.block = "Тепловая изоляция трубопроводов"
     valid_work_item.diameter = None
     errors = _CHECKS["diameter_present"](
-        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция"]}
+        valid_work_item, {"blocks": ["Трубопроводы", "Тепловая изоляция трубопроводов"]}
     )
     assert len(errors) == 1
 
@@ -362,11 +362,11 @@ def test_quantity_negative_fail(valid_work_item):
 
 ALLOWED_BLOCKS = [
     "Оборудование",
-    "Трубопроводная арматура",
-    "Водомерные узлы",
+    "Арматура и КИП",
     "Трубопроводы",
-    "Тепловая изоляция",
+    "Тепловая изоляция трубопроводов",
     "Санитарные приборы",
+    "Покрытие",
     "Прочее",
 ]
 
@@ -383,7 +383,7 @@ def test_block_allowed_pass(valid_work_item, block):
 
 def test_block_allowed_fail_unknown(valid_work_item):
     """Неизвестный блок — ошибка."""
-    valid_work_item.block = "Арматура и КИП"
+    valid_work_item.block = "Неизвестный блок"
     errors = _CHECKS["block_allowed"](
         valid_work_item, {"allowed_blocks": ALLOWED_BLOCKS}
     )
@@ -693,7 +693,7 @@ def test_validate_runs_order_preserved():
         WorkItem(
             source_row_ids=[3],
             discipline="ВК",
-            block="Трубопроводная арматура",
+            block="Арматура и КИП",
             system="В1.2",
             work_name="Установка крана",
             unit="шт.",

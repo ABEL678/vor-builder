@@ -61,9 +61,7 @@ _THIN_BORDER = Border(
     bottom=Side(style="thin"),
 )
 
-_CENTER_WRAP_ALIGN = Alignment(
-    horizontal="center", vertical="center", wrap_text=True
-)
+_CENTER_WRAP_ALIGN = Alignment(horizontal="center", vertical="center", wrap_text=True)
 _LEFT_WRAP_ALIGN = Alignment(horizontal="left", vertical="center", wrap_text=True)
 _RIGHT_WRAP_ALIGN = Alignment(horizontal="right", vertical="center", wrap_text=True)
 _HEADER_ALIGN = Alignment(horizontal="left", vertical="center")
@@ -420,7 +418,7 @@ def _build_note_sheet(
         "Фланцы отнесены к разделу «Арматура и КИП»; три фланца "
         "из раздела СО «Оборудование» оставлены в «Оборудовании»",
     )
-    put(13, 1, "Водомерные узлы")
+    put(13, 1, "Счётчики и узлы учёта")
     put(
         13,
         2,
@@ -431,8 +429,7 @@ def _build_note_sheet(
     put(
         14,
         2,
-        "Отводы, тройники, переходы, муфты и колена учтены "
-        "в разделе «Трубопроводы»",
+        "Отводы, тройники, переходы, муфты и колена учтены " "в разделе «Трубопроводы»",
     )
     put(15, 1, "Метраж труб")
     put(

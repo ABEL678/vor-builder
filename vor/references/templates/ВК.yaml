@@ -33,15 +33,7 @@ templates:
     pattern: "Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}"
     conditions:
       block:
-        - "Трубопроводная арматура"
-    required_words:
-      - "Установка"
-
-  - id: water_meters
-    pattern: "Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}"
-    conditions:
-      block:
-        - "Водомерные узлы"
+        - "Арматура и КИП"
     required_words:
       - "Установка"
 
@@ -61,7 +53,7 @@ templates:
       {{ insulation_type }}{% endif %}, включая крепления и оклейку
     conditions:
       block:
-        - "Тепловая изоляция"
+        - "Тепловая изоляция трубопроводов"
     required_words:
       - "Устройство"
 

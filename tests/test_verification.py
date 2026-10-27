@@ -54,7 +54,7 @@ def test_ver_000_insulation_absorbed(result, rules) -> None:
     assert rule["type"] == "manual_override"
 
     insulation = [
-        item for item in result.work_items if item.block == "Тепловая изоляция"
+        item for item in result.work_items if item.block == "Тепловая изоляция трубопроводов"
     ]
     cylinders = [item for item in insulation if "цилиндр" in item.work_name.lower()]
     assert not cylinders, f"Цилиндры отдельными строками: {len(cylinders)}"
@@ -159,9 +159,20 @@ def test_ver_007_category_mapping(rules) -> None:
 
 
 def test_ver_008_water_meters(result) -> None:
-    """Водомерные узлы не пусты (override из арматуры)."""
-    water = [item for item in result.work_items if item.block == "Водомерные узлы"]
-    assert water, "Водомерные узлы пусты"
+    """Счётчики/водомеры — в «Арматура и КИП», отдельного блока нет."""
+    assert not [
+        item for item in result.work_items if item.block == "Водомерные узлы"
+    ]
+    meters = [
+        item
+        for item in result.work_items
+        if item.block == "Арматура и КИП"
+        and any(
+            pattern in f"{item.type_mark} {item.name}".lower()
+            for pattern in ("пульсар", "водомер", "счётчик", "счетчик")
+        )
+    ]
+    assert meters, "Водомеры не попали в «Арматура и КИП»"
 
 
 def test_ver_009_fittings_to_pipes(result, rules) -> None:

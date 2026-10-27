@@ -655,10 +655,9 @@ class TestCategory:
 
         allowed = {
             "Оборудование",
-            "Трубопроводная арматура",
-            "Водомерные узлы",
+            "Арматура и КИП",
             "Трубопроводы",
-            "Тепловая изоляция",
+            "Тепловая изоляция трубопроводов",
             "Санитарные приборы",
         }
         assert {item.category for item in items} <= allowed
@@ -677,7 +676,7 @@ class TestCategory:
                 "Фланец стальной плоский приварной тип 01 PN10 DN150"
             )
         )
-        assert valve_flange.category == "Трубопроводная арматура"
+        assert valve_flange.category == "Арматура и КИП"
 
         normalized = normalize_items(items)
         assert [it.category for it in normalized] == [it.category for it in items]

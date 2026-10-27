@@ -91,7 +91,7 @@ class TestTemplates:
     def test_valve_install(self):
         """Шаблон арматуры: Установка ..."""
         wi = _make_work_item(
-            block="Трубопроводная арматура",
+            block="Арматура и КИП",
             type_mark="Кран шаровый 25р",
             material=None,
             diameter=None,
@@ -117,7 +117,7 @@ class TestTemplates:
     def test_insulation(self):
         """Шаблон изоляции: Устройство тепловой изоляции ..."""
         wi = _make_work_item(
-            block="Тепловая изоляция",
+            block="Тепловая изоляция трубопроводов",
             type_mark="Вата минеральная",
             material="минеральная вата",
             diameter=50,
@@ -131,7 +131,7 @@ class TestTemplates:
     def test_insulation_wired_mat(self):
         """«Wired Mat 105 Кф» → «прошивными матами»."""
         wi = _make_work_item(
-            block="Тепловая изоляция",
+            block="Тепловая изоляция трубопроводов",
             type_mark="Wired Mat 105 Кф",
             material=None,
             diameter=None,
@@ -146,7 +146,7 @@ class TestTemplates:
     def test_insulation_proshivnye(self):
         """«Прошивные маты» → «прошивными матами»."""
         wi = _make_work_item(
-            block="Тепловая изоляция",
+            block="Тепловая изоляция трубопроводов",
             type_mark="Прошивные маты",
             material=None,
             diameter=None,
@@ -240,7 +240,7 @@ class TestHasInsulation:
     def test_non_pipes_with_insulation(self):
         """has_insulation + не трубы → без суффикса."""
         wi = _make_work_item(
-            block="Трубопроводная арматура",
+            block="Арматура и КИП",
             type_mark="Кран шаровый",
             has_insulation=True,
         )
@@ -427,7 +427,7 @@ class TestReferenceTemplates:
     def test_valves_name_and_type_mark(self):
         """Арматура: "Установка <name> <type_mark>"."""
         wi = _make_work_item(
-            block="Трубопроводная арматура",
+            block="Арматура и КИП",
             name="Задвижка фланцевая с обрезиненным клином",
             type_mark="VOC4241R2C-100",
             material=None,
@@ -477,7 +477,7 @@ class TestAPI:
         """Загрузка шаблонов для дисциплины."""
         gen = TemplateGenerator(discipline="ВК")
         assert gen.discipline == "ВК"
-        assert len(gen.templates) == 6
+        assert len(gen.templates) == 5
 
     def test_template_order_first_wins(self):
         """Несколько совпадений — первый побеждает."""
