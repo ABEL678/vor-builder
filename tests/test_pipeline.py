@@ -576,3 +576,73 @@ def test_deduplicate_ord_preserved() -> None:
     assert result[0].source_row_ids == [1, 3]
     mins = [min(w.source_row_ids) for w in result]
     assert mins == sorted(mins)
+
+
+def test_deduplicate_pipes_pe_xa() -> None:
+    """PE-Xa с изоляцией и без — одна строка по (material, diameter)."""
+    from vor.pipeline import _deduplicate
+
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1.1",
+            work_name="Монтаж трубопровода из сшитого полиэтилена ⌀16, с изоляцией",
+            unit="м.п.",
+            quantity=276.9,
+            material="сшитый полиэтилен",
+            diameter=16,
+            has_insulation=True,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1.1",
+            work_name="Монтаж трубопровода из сшитого полиэтилена ⌀16",
+            unit="м.п.",
+            quantity=1.2,
+            material="сшитый полиэтилен",
+            diameter=16,
+            has_insulation=False,
+        ),
+    ]
+
+    result = _deduplicate(items)
+
+    assert len(result) == 1
+    assert result[0].quantity == 278.1
+    assert result[0].has_insulation is True
+
+
+def test_insulation_separate() -> None:
+    """Изоляция м.п. — отдельная строка, не сливается с трубой."""
+    from vor.pipeline import _deduplicate
+
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Трубопроводы",
+            system="В1.1",
+            work_name="Монтаж трубопровода ⌀16",
+            unit="м.п.",
+            quantity=10.0,
+            material="сшитый полиэтилен",
+            diameter=16,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Тепловая изоляция трубопроводов",
+            system="В1.1",
+            work_name="Устройство тепловой изоляции ⌀16",
+            unit="м.п.",
+            quantity=10.0,
+        ),
+    ]
+
+    result = _deduplicate(items)
+
+    assert len(result) == 2

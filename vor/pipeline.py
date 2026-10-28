@@ -123,6 +123,14 @@ def _deduplicate(items: list[WorkItem]) -> list[WorkItem]:
             continue
         if item.block == "Санитарные приборы":
             key = (item.block, item.system, item.work_name, item.unit)
+        elif item.block == "Трубопроводы":
+            key = (
+                item.block,
+                item.system,
+                item.material,
+                item.diameter,
+                item.unit,
+            )
         else:
             key = (item.block, item.system, item.work_name, item.unit)
         grouped.setdefault(key, []).append(item)

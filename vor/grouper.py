@@ -478,10 +478,9 @@ def _create_work_item(
         # Изоляция трубопроводов учитывается в м.п.
         if unit.replace(".", "").strip().lower() in ("м", "мп"):
             unit = "м.п."
-    elif block == "Покрытие":
+    elif block == "Покрытие" and unit.replace(" ", "").lower() in ("м2", "м²"):
         # Окожушка/защитное покрытие — м².
-        if unit.replace(" ", "").lower() in ("м2", "м²"):
-            unit = "м²"
+        unit = "м²"
 
     work_type = _BLOCK_TO_WORK_TYPE.get(block, WorkType.MONTAGE)
 
