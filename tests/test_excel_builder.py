@@ -663,3 +663,46 @@ def test_cover_note_units(tmp_path: Path) -> None:
     assert any("м²: 5" in value for value in values)
     assert any("шт.: 2" in value for value in values)
     assert "в т.ч. с изоляцией, м.п." not in values
+
+
+def test_cover_note_insulation_mp(tmp_path: Path) -> None:
+    """Записка: строка «Изоляция трубопроводов, м.п.» с суммой."""
+    from vor.models import Discipline, WorkItem, WorkType
+
+    items = [
+        WorkItem(
+            source_row_ids=[1],
+            discipline=Discipline.ВК,
+            block="Тепловая изоляция трубопроводов",
+            system="В1",
+            work_name="Изоляция трубопровода DN50",
+            unit="м.п.",
+            quantity=12.5,
+            work_type=WorkType.MONTAGE,
+        ),
+        WorkItem(
+            source_row_ids=[2],
+            discipline=Discipline.ВК,
+            block="Тепловая изоляция трубопроводов",
+            system="В1",
+            work_name="Изоляция трубопровода DN100",
+            unit="м.п.",
+            quantity=7.5,
+            work_type=WorkType.MONTAGE,
+        ),
+    ]
+
+    output = tmp_path / "note_ins.xlsx"
+    build_vor(items, "CODE", "РЕВ. 01", "2026-10-07", output, discipline="ВК")
+
+    wb = load_workbook(output)
+    ws = wb["Сопроводительная записка"]
+    values = {
+        str(cell.value)
+        for row in ws.iter_rows()
+        for cell in row
+        if cell.value is not None
+    }
+
+    assert "Изоляция трубопроводов, м.п." in values
+    assert ws.cell(row=32, column=3).value == 20.0

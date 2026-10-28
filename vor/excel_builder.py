@@ -484,6 +484,14 @@ def _build_note_sheet(
         put(24 + offset, 2, count)
         put(24 + offset, 3, summary)
 
+    insulation_mp = sum(
+        item.quantity
+        for item in items
+        if item.block == "Тепловая изоляция трубопроводов" and item.unit == "м.п."
+    )
+    put(32, 1, "Изоляция трубопроводов, м.п.")
+    put(32, 3, round(insulation_mp, 2))
+
     put(33, 1, "Предупреждения проверки: тип / количество", bold=True)
     put(34, 1, "Не указан материал")
     put(34, 2, "предупреждение")
