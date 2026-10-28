@@ -937,7 +937,7 @@ def test_valves_dn50_sht():
             row_id=2,
             section="В1",
             type_mark="BVS-R",
-            name="Кран шаровой с рукояткой",
+            name="Кран шаровой",
             unit="шт.",
             quantity=1.0,
             diameter=25,
@@ -1068,7 +1068,7 @@ def test_no_duplicates_pipes_valves():
             row_id=3,
             section="В1",
             type_mark="BVS-R",
-            name="Кран шаровой",
+            name="Кран шаровой PN20",
             unit="шт.",
             quantity=2.0,
             diameter=25,
@@ -1078,7 +1078,7 @@ def test_no_duplicates_pipes_valves():
             row_id=4,
             section="В1",
             type_mark="BVS-R",
-            name="Кран шаровой с рукояткой",
+            name="Кран шаровой PN25",
             unit="шт.",
             quantity=3.0,
             diameter=25,
@@ -1091,5 +1091,138 @@ def test_no_duplicates_pipes_valves():
 
     assert len(result_pipes) == 1
     assert result_pipes[0].quantity == 8.0
-    assert len(result_valves) == 1
-    assert result_valves[0].quantity == 5.0
+    assert len(result_valves) == 2
+    assert sorted(v.quantity for v in result_valves) == [2.0, 3.0]
+
+
+def test_group_key_flange_gost():
+    """Фланцы DN100 с ГОСТ в type_mark — одна строка (без дубля)."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="ГОСТ 33259-2015",
+            name="Фланец стальной плоский PN16 DN100",
+            unit="шт.",
+            quantity=8.0,
+            diameter=100,
+            block="Арматура и КИП",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="Фланец стальной",
+            name="Фланец стальной плоский PN16 DN100",
+            unit="шт.",
+            quantity=8.0,
+            diameter=100,
+            block="Арматура и КИП",
+        ),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].quantity == 16.0
+
+
+def test_group_key_nrv_pn():
+    """NRV-R PN20 и PN25 — разные строки (PN в имени)."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="NRV-R",
+            name="Клапан обратный NRV-R PN20 DN20",
+            unit="шт.",
+            quantity=1.0,
+            diameter=20,
+            block="Арматура и КИП",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="NRV-R",
+            name="Клапан обратный NRV-R PN25 DN20",
+            unit="шт.",
+            quantity=1.0,
+            diameter=20,
+            block="Арматура и КИП",
+        ),
+    ]
+
+    assert len(group_items(items, "ВК")) == 2
+
+
+def test_group_key_neptun_12v_220v():
+    """Neptun Profi 12В и 220В — разные строки."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="Neptun Profi",
+            name='Кран шаровой Neptun Profi 12В 3/4"',
+            unit="шт.",
+            quantity=1.0,
+            diameter=20,
+            block="Арматура и КИП",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="Neptun Profi",
+            name='Кран шаровой Neptun Profi 220В 3/4"',
+            unit="шт.",
+            quantity=1.0,
+            diameter=20,
+            block="Арматура и КИП",
+        ),
+    ]
+
+    assert len(group_items(items, "ВК")) == 2
+
+
+def test_group_key_unit_norm():
+    """м и м.п. — одна единица (одна строка)."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="SML",
+            name="Труба чугунная",
+            unit="м",
+            quantity=5.0,
+            material="чугун",
+            diameter=100,
+            block="Трубопроводы",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="SML",
+            name="Труба чугунная",
+            unit="м.п.",
+            quantity=3.0,
+            material="чугун",
+            diameter=100,
+            block="Трубопроводы",
+        ),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].unit == "м.п."
+    assert result[0].quantity == 8.0

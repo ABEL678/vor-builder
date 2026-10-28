@@ -106,9 +106,9 @@ def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
             key[0],
             key[5],
             has_insulation,
-            key[2],
-            key[3],
-            key[4],
+            group_items_list[0].type_mark,
+            group_items_list[0].material,
+            group_items_list[0].diameter,
         )
         work_items.append(work_item)
 
@@ -154,6 +154,43 @@ def _sanitary_kit(item: SpecItem) -> str:
     return "other"
 
 
+def _norm_unit(unit: str | None) -> str:
+    """Нормализовать единицу измерения для группировки.
+
+    Args:
+        unit: Исходная единица.
+
+    Returns:
+        "м.п." | "м²" | исходная строка.
+    """
+    raw = (unit or "").replace(" ", "").replace(".", "").lower()
+    if raw in ("м", "мп"):
+        return "м.п."
+    if raw in ("м2", "м²"):
+        return "м²"
+    return (unit or "").strip()
+
+
+def _norm_material(material: str | None) -> str:
+    """Нормализовать материал (None и "" — одно и то же)."""
+    return (material or "").strip().lower()
+
+
+def _variant(item: SpecItem) -> str:
+    """Вариант исполнения: имя + марка, если она не ГОСТ.
+
+    PN/напряжение/модель обычно находятся в name, поэтому name входит
+    в ключ; type_mark «ГОСТ …» — шум и не различает изделие.
+    """
+    name = (item.name or "").strip().lower()
+    type_mark = (item.type_mark or "").strip().lower()
+    if type_mark.startswith("гост") or not any(
+        ch.isascii() and ch.isalnum() for ch in type_mark
+    ):
+        type_mark = ""
+    return f"{name}|{type_mark}" if type_mark else name
+
+
 def _group_key(item: SpecItem) -> tuple:
     """Сформировать ключ группировки.
 
@@ -161,44 +198,40 @@ def _group_key(item: SpecItem) -> tuple:
         item: SpecItem.
 
     Returns:
-        Кортеж (block, section, type_mark_lower, material,
-        diameter, unit, name_lower).
+        Кортеж (block, section, variant, material, diameter, unit, tail).
     """
     if (item.block or "") == "Трубопроводы":
-        # Для труб марка/бренд (SML, Smart SML) не должен дробить
-        # одинаковые по материалу/диаметру позиции на дубли.
         return (
             item.block or "",
             item.section,
             "",
-            item.material,
+            _norm_material(item.material),
             item.diameter,
-            item.unit,
+            _norm_unit(item.unit),
             "",
         )
 
     if (item.block or "") == "Арматура и КИП":
-        # Арматура: имя не дробит группу (тип/марка + DN + единица).
         return (
             item.block or "",
             item.section,
-            item.type_mark.lower(),
+            _variant(item),
             "",
             item.diameter,
-            item.unit,
+            _norm_unit(item.unit),
             "",
         )
 
     if (item.block or "") == "Санитарные приборы":
-        # Санприборы: комплект по помещению + типу комплекта.
+        room = (item.room or item.section or "").strip()
         return (
             item.block or "",
-            item.room or item.section,
-            _sanitary_kit(item),
-            item.material,
-            item.diameter,
+            room,
+            "",
+            "",
+            None,
             "компл.",
-            (item.room or "").strip().lower(),
+            f"{_sanitary_kit(item)}|{room.lower()}",
         )
 
     return (
