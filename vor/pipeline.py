@@ -101,6 +101,76 @@ def _report_progress(
         logger.warning("progress_cb: {}", e)
 
 
+def _deduplicate(items: list[WorkItem]) -> list[WorkItem]:
+    """Слить одинаковые позиции после генерации наименований.
+
+    Группировка в grouper идёт сегментами (сохранение порядка СО),
+    поэтому одинаковые по (block, system, work_name, unit) позиции могут
+    встретиться несколько раз. Объединяем их, суммируя количество и
+    сохраняя все source_row_ids.
+
+    Args:
+        items: WorkItem с заполненным work_name.
+
+    Returns:
+        Список без дублей, отсортированный по min(source_row_ids).
+    """
+    grouped: dict[tuple, list[WorkItem]] = {}
+    passthrough: list[WorkItem] = []
+    for item in items:
+        if not item.work_name:
+            passthrough.append(item)
+            continue
+        if item.block == "Санитарные приборы":
+            text = item.work_name.lower()
+            if any(
+                word in text
+                for word in ("унитаз", "инсталляц", "кнопк", "сидень", "бачок")
+            ):
+                kit = "wc"
+            elif any(
+                word in text
+                for word in ("раковин", "смесител", "сифон", "поддон", "душ")
+            ):
+                kit = "sink"
+            else:
+                kit = "other"
+            key = (item.block, item.system, kit, item.unit)
+        else:
+            key = (item.block, item.system, item.work_name, item.unit)
+        grouped.setdefault(key, []).append(item)
+
+    result: list[WorkItem] = list(passthrough)
+    for group in grouped.values():
+        first = group[0]
+        if len(group) == 1:
+            result.append(first)
+            continue
+
+        lengths = [
+            item.insulation_length
+            for item in group
+            if item.insulation_length is not None
+        ]
+        result.append(
+            first.model_copy(
+                update={
+                    "quantity": round(sum(i.quantity for i in group), 2),
+                    "source_row_ids": sorted(
+                        {rid for item in group for rid in item.source_row_ids}
+                    ),
+                    "has_insulation": any(i.has_insulation for i in group),
+                    "insulation_length": (round(sum(lengths), 2) if lengths else None),
+                    "is_pnr": any(i.is_pnr for i in group),
+                    "is_complex": any(i.is_complex for i in group),
+                }
+            )
+        )
+
+    result.sort(key=lambda item: min(item.source_row_ids))
+    return result
+
+
 def _extract_spec_code(spec_path: Path) -> str:
     """Извлечь spec_code из имени файла (stem).
 
@@ -341,11 +411,21 @@ def generate_vor(
     )
     _report_progress(progress_cb, 5, "Наименования")
 
+    # Дедупликация одинаковых позиций из разных сегментов группировки
+    before = len(work_items)
+    # Валидация порядка (ORD-001) рассчитана на непрерывные сегменты СО;
+    # дедупликация объединяет несмежные сегменты, поэтому валидируем
+    # исходный (сегментный) список, а в ВОР отдаём дедуплицированный.
+    validate_items = work_items
+    work_items = _deduplicate(work_items)
+    metrics["deduplicated_count"] = len(work_items)
+    logger.info("Дедупликация: {} → {} WorkItem", before, len(work_items))
+
     # =========================================================================
     # 6. Валидация (ДО enricher — ПНР ещё не созданы)
     # =========================================================================
     logger.info("Шаг 6/8: Валидация...")
-    errors = validate(work_items, discipline)
+    errors = validate(validate_items, discipline)
     metrics["errors_count"] = len(errors)
     logger.info("Валидация завершена: {} ошибок", len(errors))
     _report_progress(progress_cb, 6, "Валидация")

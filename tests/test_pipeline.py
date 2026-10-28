@@ -74,6 +74,8 @@ def mock_work_items():
             work_name="Монтаж трубы DN10",
             unit="м.п.",
             quantity=10.0,
+            material="сталь",
+            diameter=10,
             work_type=WorkType.MONTAGE,
         ),
         WorkItem(
@@ -84,6 +86,8 @@ def mock_work_items():
             work_name="Монтаж трубы DN20",
             unit="м.п.",
             quantity=20.0,
+            material="сталь",
+            diameter=20,
             work_type=WorkType.MONTAGE,
         ),
     ]
@@ -485,3 +489,94 @@ def test_pipeline_extract_spec_code() -> None:
     # С путями
     path = Path("/long/path/to/АТ-РД-ОВ1-С-01-СО05.xlsx")
     assert _extract_spec_code(path) == "АТ-РД-ОВ1-С-01-СО05"
+
+
+def _wi(
+    row_id: int,
+    name: str,
+    block: str = "Санитарные приборы",
+    system: str = "В1",
+    unit: str = "компл.",
+    quantity: float = 1.0,
+    has_insulation: bool = False,
+) -> WorkItem:
+    return WorkItem(
+        source_row_ids=[row_id],
+        discipline=Discipline.ВК,
+        block=block,
+        system=system,
+        work_name=name,
+        unit=unit,
+        quantity=quantity,
+        has_insulation=has_insulation,
+    )
+
+
+def test_deduplicate_sanitary() -> None:
+    """205 сегментов санприборов (3 имени) → 3 WorkItem."""
+    from vor.pipeline import _deduplicate
+
+    items = []
+    for idx in range(205):
+        name = [
+            "Установка унитаза в комплекте",
+            "Установка раковины в комплекте",
+            "Установка прочего в комплекте",
+        ][idx % 3]
+        items.append(_wi(idx + 1, name))
+
+    result = _deduplicate(items)
+
+    assert len(result) == 3
+    assert sum(w.quantity for w in result) == 205.0
+
+
+def test_deduplicate_flanges() -> None:
+    """Два сегмента фланцев DN100 → 1 WorkItem, quantity=16."""
+    from vor.pipeline import _deduplicate
+
+    items = [
+        _wi(
+            1,
+            "Установка фланца DN100",
+            block="Арматура и КИП",
+            unit="шт.",
+            quantity=8.0,
+        ),
+        _wi(
+            2,
+            "Установка фланца DN100",
+            block="Арматура и КИП",
+            unit="шт.",
+            quantity=8.0,
+        ),
+    ]
+
+    result = _deduplicate(items)
+
+    assert len(result) == 1
+    assert result[0].quantity == 16.0
+    assert result[0].source_row_ids == [1, 2]
+
+
+def test_deduplicate_ord_preserved() -> None:
+    """После дедупликации порядок по min(source_row_ids) не нарушается.
+
+    Примечание: ORD-001 в validator.py сравнивает prev_max/curr_min;
+    объединение несмежных сегментов даёт overlap, поэтому проверяем
+    именно порядок min (как заявлено в правиле).
+    """
+    from vor.pipeline import _deduplicate
+
+    items = [
+        _wi(1, "A", block="Арматура и КИП", unit="шт."),
+        _wi(2, "B", block="Арматура и КИП", unit="шт."),
+        _wi(3, "A", block="Арматура и КИП", unit="шт."),
+    ]
+
+    result = _deduplicate(items)
+
+    assert [w.work_name for w in result] == ["A", "B"]
+    assert result[0].source_row_ids == [1, 3]
+    mins = [min(w.source_row_ids) for w in result]
+    assert mins == sorted(mins)
