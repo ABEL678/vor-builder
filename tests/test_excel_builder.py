@@ -662,5 +662,4 @@ def test_cover_note_units(tmp_path: Path) -> None:
     assert any("м.п.: 10" in value for value in values)
     assert any("м²: 5" in value for value in values)
     assert any("шт.: 2" in value for value in values)
-    assert "в т.ч. с изоляцией, м.п." in values
-    assert ws.cell(row=32, column=3).value == 10.0
+    assert "в т.ч. с изоляцией, м.п." not in values

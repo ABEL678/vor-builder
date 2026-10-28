@@ -463,7 +463,6 @@ def _build_note_sheet(
 
     block_order: list[str] = []
     block_stats: dict[str, dict[str, list]] = {}
-    insulation_total = 0.0
     for item in items:
         raw_block = item.block or "—"
         block = _HUMAN_BLOCK_NAMES.get(raw_block, raw_block)
@@ -474,8 +473,6 @@ def _build_note_sheet(
         stat = block_stats[block].setdefault(unit, [0, 0.0])
         stat[0] += 1
         stat[1] += item.quantity
-        if item.has_insulation:
-            insulation_total += item.quantity
 
     for offset, block in enumerate(block_order[:_MAX_SUMMARY_BLOCKS]):
         units = block_stats[block]
@@ -486,9 +483,6 @@ def _build_note_sheet(
         put(24 + offset, 1, block)
         put(24 + offset, 2, count)
         put(24 + offset, 3, summary)
-
-    put(32, 1, "в т.ч. с изоляцией, м.п.")
-    put(32, 3, round(insulation_total, 2))
 
     put(33, 1, "Предупреждения проверки: тип / количество", bold=True)
     put(34, 1, "Не указан материал")
