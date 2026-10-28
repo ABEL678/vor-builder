@@ -122,8 +122,11 @@ def _deduplicate(items: list[WorkItem]) -> list[WorkItem]:
             passthrough.append(item)
             continue
         if item.block == "Санитарные приборы":
-            key = (item.block, item.system, item.work_name, item.unit)
-        elif item.block == "Трубопроводы":
+            # Санприборы не дедуплицируем: каждый сегмент — отдельная
+            # позиция (унитаз/раковина/сифон/трап/…), иначе теряются типы.
+            passthrough.append(item)
+            continue
+        if item.block == "Трубопроводы":
             key = (
                 item.block,
                 item.system,
