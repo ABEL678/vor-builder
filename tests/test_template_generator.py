@@ -572,3 +572,21 @@ def test_valve_genitive_declension():
     name = gen.generate(wi)
 
     assert name.lower().startswith("установка автоматического воздухоотводчика")
+
+
+def test_cover_pokrytie():
+    """Окожушка → «Устройство защитного покрытия ... оцинкованной сталью»."""
+    gen = TemplateGenerator(discipline="ВК")
+    wi = _make_work_item(
+        block="Покрытие",
+        type_mark="Окожух оцинкованный",
+        name="Покрытие теплоизоляции",
+        material=None,
+        diameter=50,
+        work_type=WorkType.MONTAGE,
+    )
+
+    name = gen.generate(wi)
+
+    assert name.startswith("Устройство защитного покрытия")
+    assert "оцинкованной сталью" in name
