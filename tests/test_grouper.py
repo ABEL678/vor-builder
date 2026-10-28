@@ -915,7 +915,7 @@ def test_sanitary_kit_by_room():
 
     assert len(result) == 1
     assert result[0].unit == "компл."
-    assert result[0].quantity == 1.0
+    assert result[0].quantity == 2.0
     assert result[0].room == "С.П1.01.036"
 
 
@@ -1033,7 +1033,7 @@ def test_sanitary_sink_kit_by_room():
 
     assert len(result) == 1
     assert result[0].unit == "компл."
-    assert result[0].quantity == 1.0
+    assert result[0].quantity == 3.0
 
 
 def test_no_duplicates_pipes_valves():
@@ -1267,3 +1267,36 @@ def test_insulation_mp_not_deleted():
     assert pipes[0].insulation_length == 10.0
     assert ins and ins[0].unit == "м.п."
     assert ins[0].quantity == 10.0
+
+
+def test_sanitary_quantity_sum():
+    """Санприборы: quantity суммируется, а не 1.0 на сегмент."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="Раковина",
+            name="Раковина",
+            unit="шт.",
+            quantity=2.0,
+            block="Санитарные приборы",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="Раковина",
+            name="Раковина",
+            unit="шт.",
+            quantity=3.0,
+            block="Санитарные приборы",
+        ),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].unit == "компл."
+    assert result[0].quantity == 5.0

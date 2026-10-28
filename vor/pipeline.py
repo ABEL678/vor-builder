@@ -122,20 +122,7 @@ def _deduplicate(items: list[WorkItem]) -> list[WorkItem]:
             passthrough.append(item)
             continue
         if item.block == "Санитарные приборы":
-            text = item.work_name.lower()
-            if any(
-                word in text
-                for word in ("унитаз", "инсталляц", "кнопк", "сидень", "бачок")
-            ):
-                kit = "wc"
-            elif any(
-                word in text
-                for word in ("раковин", "смесител", "сифон", "поддон", "душ")
-            ):
-                kit = "sink"
-            else:
-                kit = "other"
-            key = (item.block, item.system, kit, item.unit)
+            key = (item.block, item.system, item.work_name, item.unit)
         else:
             key = (item.block, item.system, item.work_name, item.unit)
         grouped.setdefault(key, []).append(item)

@@ -512,23 +512,19 @@ def _wi(
     )
 
 
-def test_deduplicate_sanitary() -> None:
-    """205 сегментов санприборов (3 имени) → 3 WorkItem."""
+def test_deduplicate_sanitary_types() -> None:
+    """462 позиции с 205 разными именами → 205 WorkItem (типы не сливаются)."""
     from vor.pipeline import _deduplicate
 
     items = []
-    for idx in range(205):
-        name = [
-            "Установка унитаза в комплекте",
-            "Установка раковины в комплекте",
-            "Установка прочего в комплекте",
-        ][idx % 3]
+    for idx in range(462):
+        name = f"Установка типа {idx % 205}"
         items.append(_wi(idx + 1, name))
 
     result = _deduplicate(items)
 
-    assert len(result) == 3
-    assert sum(w.quantity for w in result) == 205.0
+    assert len(result) == 205
+    assert sum(w.quantity for w in result) == 462.0
 
 
 def test_deduplicate_flanges() -> None:
