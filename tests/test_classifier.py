@@ -613,3 +613,13 @@ def test_cover_block_to_pokrytie():
     result = classify_items([item], "ВК")
 
     assert result[0].block == "Покрытие"
+
+
+def test_classify_cover():
+    """Окожушка при категории «Тепловая изоляция» → блок «Покрытие»."""
+    item = _make_item(1, "Оцинкованный лист для окожушивания", "Покрытие теплоизоляции")
+    item.category = "Тепловая изоляция трубопроводов"
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Покрытие"

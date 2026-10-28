@@ -168,6 +168,14 @@ def _match_block(item: SpecItem, blocks: dict) -> str | None:
     """
     text = f"{item.type_mark} {item.name}".lower()
 
+    # Окожушка/защитное покрытие — отдельный блок «Покрытие»,
+    # приоритет выше категории раздела СО («Тепловая изоляция»).
+    if any(
+        pattern in text
+        for pattern in ("окожух", "кожух", "оцинкованн", "защитное покрытие")
+    ):
+        return "Покрытие"
+
     if any(pattern in text for pattern in _PIPE_OVERRIDE_PATTERNS):
         # «Ревизия» — только из арматуры/соединительных деталей.
         if "ревизия" in text and item.category not in (
