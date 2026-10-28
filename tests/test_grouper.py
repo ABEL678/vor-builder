@@ -936,8 +936,8 @@ def test_valves_dn50_sht():
         SpecItem(
             row_id=2,
             section="В1",
-            type_mark="BVS-L",
-            name="Кран шаровой",
+            type_mark="BVS-R",
+            name="Кран шаровой с рукояткой",
             unit="шт.",
             quantity=1.0,
             diameter=25,
@@ -1032,3 +1032,64 @@ def test_sanitary_sink_kit_by_room():
     assert len(result) == 1
     assert result[0].unit == "компл."
     assert result[0].quantity == 1.0
+
+
+def test_no_duplicates_pipes_valves():
+    """Трубы — без марки/имени; арматура — без имени (нет дублей)."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    pipes = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="SML",
+            name="Труба чугунная",
+            unit="м",
+            quantity=5.0,
+            material="чугун",
+            diameter=100,
+            block="Трубопроводы",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="Smart SML",
+            name="Труба чугунная SML",
+            unit="м",
+            quantity=3.0,
+            material="чугун",
+            diameter=100,
+            block="Трубопроводы",
+        ),
+    ]
+    valves = [
+        SpecItem(
+            row_id=3,
+            section="В1",
+            type_mark="BVS-R",
+            name="Кран шаровой",
+            unit="шт.",
+            quantity=2.0,
+            diameter=25,
+            block="Арматура и КИП",
+        ),
+        SpecItem(
+            row_id=4,
+            section="В1",
+            type_mark="BVS-R",
+            name="Кран шаровой с рукояткой",
+            unit="шт.",
+            quantity=3.0,
+            diameter=25,
+            block="Арматура и КИП",
+        ),
+    ]
+
+    result_pipes = group_items(pipes, "ВК")
+    result_valves = group_items(valves, "ВК")
+
+    assert len(result_pipes) == 1
+    assert result_pipes[0].quantity == 8.0
+    assert len(result_valves) == 1
+    assert result_valves[0].quantity == 5.0

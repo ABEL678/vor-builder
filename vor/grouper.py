@@ -177,13 +177,13 @@ def _group_key(item: SpecItem) -> tuple:
             "",
         )
 
-    if (item.block or "") == "Арматура и КИП" and item.diameter and item.diameter <= 50:
-        # Арматура ≤DN50 — комплектом: марка/единица не дробят группу.
+    if (item.block or "") == "Арматура и КИП":
+        # Арматура: имя не дробит группу (тип/марка + DN + единица).
         return (
             item.block or "",
             item.section,
-            (item.name or "").strip().lower(),
-            item.material,
+            item.type_mark.lower(),
+            "",
             item.diameter,
             item.unit,
             "",
