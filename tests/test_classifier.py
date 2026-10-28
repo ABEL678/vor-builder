@@ -623,3 +623,31 @@ def test_classify_cover():
     result = classify_items([item], "ВК")
 
     assert result[0].block == "Покрытие"
+
+
+def test_bochka_to_equipment():
+    """Бочка с оцинкованным хомутом → «Оборудование», не «Покрытие»."""
+    item = _make_item(
+        1,
+        "Бочка пластиковая 20 л, со съёмной крышкой и хомутом из оцинкованной стали",
+        "Бочка пластиковая 20 л",
+    )
+    item.category = "Оборудование"
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Оборудование"
+
+
+def test_okozhushka_to_cover():
+    """Оцинкованный лист для окожушивания → «Покрытие»."""
+    item = _make_item(
+        1,
+        "Оцинкованный лист для окожушивания толщиной 0,7 мм",
+        "Покрытие теплоизоляции",
+    )
+    item.category = "Тепловая изоляция трубопроводов"
+
+    result = classify_items([item], "ВК")
+
+    assert result[0].block == "Покрытие"

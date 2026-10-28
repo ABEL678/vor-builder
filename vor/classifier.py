@@ -170,10 +170,17 @@ def _match_block(item: SpecItem, blocks: dict) -> str | None:
 
     # Окожушка/защитное покрытие — отдельный блок «Покрытие»,
     # приоритет выше категории раздела СО («Тепловая изоляция»).
-    if any(
-        pattern in text
-        for pattern in ("окожух", "кожух", "оцинкованн", "защитное покрытие")
-    ):
+    # «оцинкованн» учитываем только в контексте изоляции/покрытия/листа,
+    # иначе бочки/оборудование с оцинкованным хомутом уходят в «Покрытие».
+    is_cover = (
+        "окожух" in text
+        or "кожух" in text
+        or (
+            "оцинкованн" in text
+            and any(word in text for word in ("изоляц", "покрыт", "лист"))
+        )
+    )
+    if is_cover:
         return "Покрытие"
 
     if any(pattern in text for pattern in _PIPE_OVERRIDE_PATTERNS):
