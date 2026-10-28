@@ -762,3 +762,13 @@ class TestSpecMeta:
             "revision": "РЕВ. 05",
             "date": "2026-07-01",
         }
+
+
+def test_parse_room_from_note():
+    """room извлекается из примечания («в пом. С.П…» / «С.П…»)."""
+    from vor.spec_parser import _extract_room
+
+    assert _extract_room("в пом. С.П1.01.036") == "С.П1.01.036"
+    assert _extract_room("С.П2.15.112") == "С.П2.15.112"
+    assert _extract_room("") is None
+    assert _extract_room(None) is None

@@ -46,6 +46,33 @@ _SECTION_RE = re.compile("|".join(_SECTION_PATTERNS), re.IGNORECASE)
 
 # Помещение (например, С.П1.01.036 / СП1.01.036)
 _ROOM_RE = re.compile(r"^с\.?\s*п?\s*\d", re.IGNORECASE)
+# Помещение в примечании: «в пом. С.П2.15.1», «С.П2.15.112»
+_NOTE_ROOM_RE = re.compile(
+    r"(?:в\s*)?пом\.?\s*([СC]\.?\s*[ПP]\.?\s*[\d.]+(?:[.\-]\d+)*)",
+    re.IGNORECASE,
+)
+_ROOM_TOKEN_RE = re.compile(
+    r"\b([СC]\.?\s*[ПP]\.?\s*\d+(?:[.\-]\d+)*)",
+    re.IGNORECASE,
+)
+
+
+def _extract_room(text: str | None) -> str | None:
+    """Извлечь помещение из примечания.
+
+    Args:
+        text: Примечание («в пом. С.П2.15.1», «С.П2.15.112»).
+
+    Returns:
+        Помещение или None.
+    """
+    if not text:
+        return None
+    match = _NOTE_ROOM_RE.search(text) or _ROOM_TOKEN_RE.search(text)
+    if not match:
+        return None
+    return re.sub(r"\s+", "", match.group(1)).replace("C", "С").replace("P", "П")
+
 
 # Форматные символы (LRM/RLM/изоляты), которые Excel вставляет в текст.
 _FORMAT_CHARS = "\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\ufeff"
@@ -938,7 +965,7 @@ def _extract_items(
         data["unit"].append(unit)
         data["quantity"].append(quantity_raw)
         data["note"].append(note)
-        data["room"].append(current_room)
+        data["room"].append(_extract_room(note) or current_room)
 
     items_df = pd.DataFrame(data)
 
