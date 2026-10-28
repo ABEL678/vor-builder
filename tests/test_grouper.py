@@ -881,8 +881,8 @@ def test_no_duplicates_pipes_sml_smart_sml():
     assert result[0].quantity == 8.0
 
 
-def test_sanitary_room_kit():
-    """Санприборы одного помещения — один комплект (компл., room)."""
+def test_sanitary_kit_by_room():
+    """WC-комплект одного помещения — одна строка (компл., room)."""
     from vor.grouper import group_items
     from vor.models import SpecItem
 
@@ -901,8 +901,8 @@ def test_sanitary_room_kit():
             row_id=2,
             section="В1",
             room="С.П1.01.036",
-            type_mark="Раковина",
-            name="Раковина",
+            type_mark="Инсталляция",
+            name="Инсталляция для унитаза",
             unit="шт.",
             quantity=1.0,
             block="Санитарные приборы",
@@ -987,3 +987,48 @@ def test_insulation_mp():
 
     assert result_ins[0].unit == "м.п."
     assert result_cover[0].unit == "м²"
+
+
+def test_sanitary_sink_kit_by_room():
+    """Раковина + смеситель + сифон одного помещения — один комплект."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            room="С.П1.01.036",
+            type_mark="Раковина",
+            name="Раковина",
+            unit="шт.",
+            quantity=1.0,
+            block="Санитарные приборы",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            room="С.П1.01.036",
+            type_mark="Смеситель",
+            name="Смеситель для раковины",
+            unit="шт.",
+            quantity=1.0,
+            block="Санитарные приборы",
+        ),
+        SpecItem(
+            row_id=3,
+            section="В1",
+            room="С.П1.01.036",
+            type_mark="Сифон",
+            name="Сифон для раковины",
+            unit="шт.",
+            quantity=1.0,
+            block="Санитарные приборы",
+        ),
+    ]
+
+    result = group_items(items, "ВК")
+
+    assert len(result) == 1
+    assert result[0].unit == "компл."
+    assert result[0].quantity == 1.0

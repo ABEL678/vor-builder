@@ -120,6 +120,40 @@ def group_items(items: list[SpecItem], discipline: str) -> list[WorkItem]:
     return work_items
 
 
+_KIT_WC_PATTERNS = (
+    "унитаз",
+    "инсталляц",
+    "кнопк",
+    "сидень",
+    "бачок",
+)
+_KIT_SINK_PATTERNS = (
+    "раковин",
+    "смесител",
+    "сифон",
+    "донный клапан",
+    "поддон",
+    "душ",
+)
+
+
+def _sanitary_kit(item: SpecItem) -> str:
+    """Определить тип комплекта санприбора (wc/sink/other).
+
+    Args:
+        item: Позиция СО.
+
+    Returns:
+        "wc" | "sink" | "other".
+    """
+    text = f"{item.type_mark} {item.name}".lower()
+    if any(pattern in text for pattern in _KIT_WC_PATTERNS):
+        return "wc"
+    if any(pattern in text for pattern in _KIT_SINK_PATTERNS):
+        return "sink"
+    return "other"
+
+
 def _group_key(item: SpecItem) -> tuple:
     """Сформировать ключ группировки.
 
@@ -156,11 +190,11 @@ def _group_key(item: SpecItem) -> tuple:
         )
 
     if (item.block or "") == "Санитарные приборы":
-        # Санприборы: комплект по помещению (room), а не по каждой позиции.
+        # Санприборы: комплект по помещению + типу комплекта.
         return (
             item.block or "",
             item.room or item.section,
-            "",
+            _sanitary_kit(item),
             item.material,
             item.diameter,
             "компл.",
