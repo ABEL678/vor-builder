@@ -917,8 +917,8 @@ def test_sanitary_room_kit():
     assert result[0].room == "С.П1.01.036"
 
 
-def test_valves_dn50_complekt():
-    """Арматура ≤DN50 — одна строка-комплект (компл., 1)."""
+def test_valves_dn50_sht():
+    """Арматура ≤DN50 — штуки, количества суммируются (не компл.)."""
     from vor.grouper import group_items
     from vor.models import SpecItem
 
@@ -948,5 +948,5 @@ def test_valves_dn50_complekt():
     result = group_items(items, "ВК")
 
     assert len(result) == 1
-    assert result[0].unit == "компл."
-    assert result[0].quantity == 1.0
+    assert result[0].unit == "шт."
+    assert result[0].quantity == 2.0

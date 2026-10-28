@@ -151,7 +151,7 @@ def _group_key(item: SpecItem) -> tuple:
             (item.name or "").strip().lower(),
             item.material,
             item.diameter,
-            "",
+            item.unit,
             "",
         )
 
@@ -387,10 +387,6 @@ def _create_work_item(
 
     if block == "Санитарные приборы":
         # Комплект на помещение: одна строка на room.
-        unit = "компл."
-        quantity = 1.0
-    elif block == "Арматура и КИП" and items[0].diameter and items[0].diameter <= 50:
-        # Арматура ≤DN50 — комплектом.
         unit = "компл."
         quantity = 1.0
 
