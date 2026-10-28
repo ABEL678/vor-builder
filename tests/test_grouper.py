@@ -950,3 +950,40 @@ def test_valves_dn50_sht():
     assert len(result) == 1
     assert result[0].unit == "шт."
     assert result[0].quantity == 2.0
+
+
+def test_insulation_mp():
+    """Изоляция трубопроводов — м.п.; покрытие (окожушка) — м²."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    insulation = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="Изоляция каучук",
+            name="Изоляция трубопровода",
+            unit="м",
+            quantity=10.0,
+            diameter=50,
+            block="Тепловая изоляция трубопроводов",
+        ),
+    ]
+    cover = [
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="Окожух оцинкованный",
+            name="Покрытие теплоизоляции",
+            unit="м2",
+            quantity=5.0,
+            diameter=50,
+            block="Покрытие",
+        ),
+    ]
+
+    result_ins = group_items(insulation, "ВК")
+    result_cover = group_items(cover, "ВК")
+
+    assert result_ins[0].unit == "м.п."
+    assert result_cover[0].unit == "м²"

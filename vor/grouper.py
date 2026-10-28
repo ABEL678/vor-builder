@@ -294,6 +294,10 @@ def _absorb_insulation(
         block = key[0]
         diameter = key[4]
 
+        if block == "Покрытие":
+            # Окожушка — отдельный блок (м²), не поглощается в трубы.
+            continue
+
         if diameter is None:
             continue
 
@@ -389,6 +393,14 @@ def _create_work_item(
         # Комплект на помещение: одна строка на room.
         unit = "компл."
         quantity = 1.0
+    elif block == "Тепловая изоляция трубопроводов":
+        # Изоляция трубопроводов учитывается в м.п.
+        if unit.replace(".", "").strip().lower() in ("м", "мп"):
+            unit = "м.п."
+    elif block == "Покрытие":
+        # Окожушка/защитное покрытие — м².
+        if unit.replace(" ", "").lower() in ("м2", "м²"):
+            unit = "м²"
 
     work_type = _BLOCK_TO_WORK_TYPE.get(block, WorkType.MONTAGE)
 
