@@ -135,6 +135,9 @@ class WorkItem(BaseModel):
     has_insulation: bool = Field(
         default=False, description="Изоляция в составе монтажа"
     )
+    insulation_length: float | None = Field(
+        default=None, description="Длина изоляции трубы, м.п."
+    )
     type_mark: str | None = Field(
         default=None, description="Тип/марка из SpecItem (для генерации наименования)"
     )

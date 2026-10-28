@@ -356,6 +356,7 @@ def _absorb_insulation(
     """
     insulation_by_diameter: dict[int, list[tuple]] = defaultdict(list)
     pipes_by_diameter: dict[int, list[tuple]] = defaultdict(list)
+    keep_keys: set[tuple] = set()
 
     for key, group_list in groups.items():
         block = key[0]
@@ -368,9 +369,21 @@ def _absorb_insulation(
         if diameter is None:
             continue
 
-        if block == "Тепловая изоляция трубопроводов" and not _is_duct_cover(
-            group_list
+        if block == "Тепловая изоляция трубопроводов" and _is_duct_cover(group_list):
+            # Окожушка — отдельная строка, флаг трубам не ставим.
+            continue
+
+        if (
+            block == "Тепловая изоляция трубопроводов"
+            and _norm_unit(group_list[0].unit) == "м.п."
         ):
+            # Изоляция труб (цилиндры, м.п.) остаётся отдельной строкой:
+            # объём не теряем, но трубам ставим флаг «с изоляцией».
+            keep_keys.add(key)
+            insulation_by_diameter[diameter].append(key)
+            continue
+
+        if block == "Тепловая изоляция трубопроводов":
             insulation_by_diameter[diameter].append(key)
 
         if block == "Трубопроводы":
@@ -387,6 +400,8 @@ def _absorb_insulation(
             has_insulation_keys.add(pipe_key)
 
         for ins_key in ins_keys:
+            if ins_key in keep_keys:
+                continue
             del groups[ins_key]
 
         logger.info(
@@ -483,6 +498,7 @@ def _create_work_item(
         is_pnr=False,
         is_complex=False,
         has_insulation=has_insulation,
+        insulation_length=quantity if has_insulation else None,
         type_mark=items[0].type_mark or type_mark,
         name=items[0].name or "",
         material=material,

@@ -417,12 +417,13 @@ def test_group_absorb_insulation():
     insulation_item.block = "Тепловая изоляция трубопроводов"
 
     result = group_items([pipe_item, insulation_item], "ВК")
-    # Только 1 WorkItem (трубы с поглощённой изоляцией)
-    assert len(result) == 1
-    assert result[0].block == "Трубопроводы"
-    assert result[0].has_insulation is True
-    # quantity труб не изменилась (10, без 7%)
-    assert result[0].quantity == pytest.approx(10.0)
+    # Труба + изоляция м.п. отдельной строкой (объём не теряем)
+    assert len(result) == 2
+    pipes_wi = [w for w in result if w.block == "Трубопроводы"][0]
+    assert pipes_wi.has_insulation is True
+    assert pipes_wi.quantity == pytest.approx(10.0)
+    ins_wi = [w for w in result if w.block == "Тепловая изоляция трубопроводов"]
+    assert ins_wi and ins_wi[0].unit == "м.п."
 
 
 def test_group_insulation_duct_cover():
@@ -512,13 +513,13 @@ def test_group_absorb_insulation_multiple_systems():
 
     result = group_items(items, "ВК")
 
-    # 2 трубы, обе с изоляцией; строк изоляции не осталось
-    assert len(result) == 2
-    assert {w.block for w in result} == {"Трубопроводы"}
-    assert all(w.has_insulation is True for w in result)
-    assert sorted(w.source_row_ids[0] for w in result) == [1, 3]
-    assert result[0].quantity == pytest.approx(10.0)
-    assert result[1].quantity == pytest.approx(10.0)
+    # 2 трубы + 2 строки изоляции м.п.; трубы с флагом
+    assert len(result) == 4
+    pipes = [w for w in result if w.block == "Трубопроводы"]
+    assert len(pipes) == 2
+    assert all(w.has_insulation is True for w in pipes)
+    assert sorted(w.source_row_ids[0] for w in pipes) == [1, 3]
+    assert all(w.quantity == pytest.approx(10.0) for w in pipes)
 
 
 def test_group_insulation_without_pipes():
@@ -745,9 +746,10 @@ def test_absorb_fittings_before_insulation():
 
     result = group_items(items, "ВК")
 
-    assert len(result) == 1
-    assert result[0].source_row_ids == [1]
-    assert result[0].has_insulation is True
+    assert len(result) == 2
+    pipes = [w for w in result if w.block == "Трубопроводы"]
+    assert pipes and pipes[0].source_row_ids == [1]
+    assert pipes[0].has_insulation is True
 
 
 def test_group_key_ignores_category():
@@ -1226,3 +1228,42 @@ def test_group_key_unit_norm():
     assert len(result) == 1
     assert result[0].unit == "м.п."
     assert result[0].quantity == 8.0
+
+
+def test_insulation_mp_not_deleted():
+    """Изоляция м.п. остаётся отдельной строкой, труба получает флаг."""
+    from vor.grouper import group_items
+    from vor.models import SpecItem
+
+    items = [
+        SpecItem(
+            row_id=1,
+            section="В1",
+            type_mark="Труба стальная",
+            name="Труба",
+            unit="м.п.",
+            quantity=10.0,
+            material="сталь",
+            diameter=50,
+            block="Трубопроводы",
+        ),
+        SpecItem(
+            row_id=2,
+            section="В1",
+            type_mark="K-flex ST",
+            name="Цилиндры из вспененного каучука",
+            unit="м",
+            quantity=10.0,
+            diameter=50,
+            block="Тепловая изоляция трубопроводов",
+        ),
+    ]
+
+    result = group_items(items, "ВК")
+
+    pipes = [w for w in result if w.block == "Трубопроводы"]
+    ins = [w for w in result if w.block == "Тепловая изоляция трубопроводов"]
+    assert pipes and pipes[0].has_insulation is True
+    assert pipes[0].insulation_length == 10.0
+    assert ins and ins[0].unit == "м.п."
+    assert ins[0].quantity == 10.0

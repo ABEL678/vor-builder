@@ -49,18 +49,16 @@ def _matches(text: str, patterns: list[str]) -> bool:
 
 
 def test_ver_000_insulation_absorbed(result, rules) -> None:
-    """Изоляция-цилиндры поглощена; остаются только площадные (м²)."""
+    """Изоляция м.п. (цилиндры) остаётся отдельной строкой (P0-фикс)."""
     rule = rules["VER-000"]
     assert rule["type"] == "manual_override"
 
-    insulation = [
-        item for item in result.work_items if item.block == "Тепловая изоляция трубопроводов"
+    insulation_mp = [
+        item
+        for item in result.work_items
+        if item.block == "Тепловая изоляция трубопроводов" and item.unit == "м.п."
     ]
-    cylinders = [item for item in insulation if "цилиндр" in item.work_name.lower()]
-    assert not cylinders, f"Цилиндры отдельными строками: {len(cylinders)}"
-    assert all(
-        item.unit == "м²" for item in insulation
-    ), "Изоляция м.п. осталась отдельными строками"
+    assert insulation_mp, "Изоляция м.п. потеряна (должна быть отдельной строкой)"
 
 
 def test_ver_001_flanges(result, rules) -> None:
@@ -160,9 +158,7 @@ def test_ver_007_category_mapping(rules) -> None:
 
 def test_ver_008_water_meters(result) -> None:
     """Счётчики/водомеры — в «Арматура и КИП», отдельного блока нет."""
-    assert not [
-        item for item in result.work_items if item.block == "Водомерные узлы"
-    ]
+    assert not [item for item in result.work_items if item.block == "Водомерные узлы"]
     meters = [
         item
         for item in result.work_items
