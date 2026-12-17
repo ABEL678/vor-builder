@@ -565,6 +565,7 @@
 | 28.10.2026 | фиксы | Дедупликация (санприборы, PE-Xa, фланцы), изоляция м.п., классификация «Покрытие». 615 passed. |
 | 17.12.2026 | Блок A | Синхронизация HANDOFF/TASKS/CONTEXT, чистка мусорных файлов, проверка веток (`main == origin/main`), push. |
 | 17.12.2026 | Блок B (п.4) | Создан сервисный слой `vor/services/` (`specs`, `vors`, `generation`, `validation`, `feedback`, `errors`). UI (`specs.py`, `generation.py`, `validation.py`, `feedback.py`) переведён на сервисы: убраны прямые импорты `db`/`pipeline`/`spec_parser`/`excel_builder`/`openpyxl`/`sqlite3`. Добавлены `tests/test_services.py` (27 тестов). 642 passed, ruff clean. |
+| 17.12.2026 | Блок B (п.5) | Монолиты разбиты на пакеты с сохранением импортов: `vor/db/` (`core`, `schema`, `specs`, `vors`, `feedback`, `cache`, фасад `Database`/`DDL`) и `vor/spec_parser/` (`parser`, `columns`, `sections`, `items`, `meta`, `excel`, `rooms`, `constants`, фасад с реэкспортом). Поведение не изменилось: 642 passed, ruff clean. |
 
 ---
 

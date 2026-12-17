@@ -126,7 +126,9 @@
 
 **Модули:**
 
-- `vor/spec_parser.py` — парсер СО.
+- `vor/spec_parser/` — парсер СО (пакет: `parser.py`, `columns.py`,
+  `sections.py`, `items.py`, `meta.py`, `excel.py`, `rooms.py`,
+  `constants.py`).
 - `vor/normalizer.py` — нормализатор.
 - `vor/classifier.py` — классификатор.
 - `vor/grouper.py` — группировщик.
@@ -154,7 +156,8 @@ enricher: ПНР и «Участие в комплексном» строки е
 
 **Файлы:**
 
-- `vor/db.py` — работа с SQLite.
+- `vor/db/` — работа с SQLite (пакет: `core.py`, `schema.py`,
+  `specs.py`, `vors.py`, `feedback.py`, `cache.py`).
 - `vor/sharepoint/client.py` — клиент SharePoint.
 - `vor/sharepoint/models.py` — модели SharePoint.
 - `vor/utils/text.py` — `clean_text`, `normalize_homoglyphs`.
@@ -368,7 +371,7 @@ enricher: ПНР и «Участие в комплексном» строки е
 
 ## 8. Работа с БД (SQLite)
 
-**Где:** `vor/db.py`.
+**Где:** пакет `vor/db/` (фасад `vor/db/__init__.py` → `Database`).
 
 **Таблицы:**
 

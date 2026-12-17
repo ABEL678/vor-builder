@@ -8,6 +8,7 @@ import pytest
 
 from vor import spec_parser
 from vor.references import loader
+from vor.spec_parser import columns as parser_columns
 
 
 @pytest.fixture(autouse=True)
@@ -328,7 +329,7 @@ class TestSpecLayouts:
     def test_spec_layouts_used_by_parser(self, monkeypatch):
         """Полная раскладка из YAML подменяет эвристику парсера."""
         layout = {"type_mark": 2, "name": 1, "unit": 5, "quantity": 6}
-        monkeypatch.setattr(spec_parser, "load_spec_layouts", lambda: layout)
+        monkeypatch.setattr(parser_columns, "load_spec_layouts", lambda: layout)
 
         col_map = spec_parser._detect_columns(pd.DataFrame([["a"], ["b"]]))
 

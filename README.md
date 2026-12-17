@@ -88,8 +88,9 @@
         ├── __init__.py
         ├── config.py              # Настройки
         ├── models.py              # Pydantic-модели
-        ├── db.py                  # Работа с SQLite
-        ├── spec_parser.py         # Парсер СО
+        ├── db/                    # Работа с SQLite (пакет: core, schema, specs, vors, feedback, cache)
+        ├── spec_parser/           # Парсер СО (пакет: parser, columns, sections, items, meta, excel, rooms, constants)
+        ├── services/              # Сервисный слой для UI (specs, vors, generation, validation, feedback)
         ├── normalizer.py          # Нормализатор
         ├── classifier.py          # Классификатор
         ├── grouper.py             # Группировщик

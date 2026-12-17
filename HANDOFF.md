@@ -724,6 +724,24 @@
 - Итог: **642 passed**, ruff clean.
 - Шаг закрыт, коммит и push выполнены.
 
+**Сессия «Блок B, п.5»** (17.12.2026, разбиение монолитов):
+
+- `vor/db.py` (1401 строка) → пакет `vor/db/`:
+  - `schema.py` (DDL), `core.py` (`_DatabaseCore`: подключение, миграции,
+    контекст-менеджер, `_row_to_dict`), `specs.py` (`SpecsMixin`),
+    `vors.py` (`VorsMixin`), `feedback.py` (`FeedbackMixin`),
+    `cache.py` (`CacheMixin`).
+  - `__init__.py` собирает `Database` и реэкспортирует `DDL`.
+- `vor/spec_parser.py` (1125 строк) → пакет `vor/spec_parser/`:
+  - `constants.py`, `rooms.py`, `meta.py`, `excel.py`, `columns.py`,
+    `sections.py`, `items.py`, `parser.py`.
+  - `__init__.py` реэкспортирует публичные и приватные функции
+    (совместимость импортов, в т.ч. `_detect_columns`, `_filter_items`,
+    `_extract_room`).
+- Обновлён `tests/test_references.py` (patch `columns.load_spec_layouts`).
+- Поведение не менялось: **642 passed**, ruff clean.
+- Шаг закрыт, коммит и push выполнены.
+
 
 ---
 
