@@ -176,6 +176,24 @@ enricher: ПНР и «Участие в комплексном» строки е
 - Никакой логики — только структура данных.
 - Никаких зависимостей, кроме `pydantic` и `stdlib`.
 
+### 2.6. Сервисный слой (`vor/services/`)
+
+**Где:** `vor/services/{specs,vors,generation,validation,feedback}.py`.
+
+**Что делает:**
+
+- Инкапсулирует работу UI с БД, парсером, пайплайном и сборщиком Excel.
+- Возвращает данные/модели, не знает про NiceGUI.
+
+**Правило:** UI-модули (`vor/ui/*.py`) импортируют только
+`vor.services`, `vor.models` и `vor.ui.state` — не `vor.db`,
+`vor.pipeline`, `vor.spec_parser`, `vor.excel_builder` и не `openpyxl`/
+`sqlite3` напрямую.
+
+**Исключения сервисного слоя:** `vor/services/errors.py`
+(`ServiceError`, `SpecNotFoundError`, `SpecSourceMissingError`,
+`SpecificationInUseError`).
+
 ---
 
 ## 3. Поток данных
@@ -386,7 +404,8 @@ enricher: ПНР и «Участие в комплексном» строки е
 
 ### 10.1. Зависимости
 
-- UI зависит от Pipeline и Models.
+- UI зависит от Services и Models.
+- Services зависит от Pipeline, Ядра и Infra (БД, парсер, сборщик Excel).
 - Pipeline зависит от Ядра и Infra.
 - Ядро зависит от Models и References.
 - Infra зависит от Models.

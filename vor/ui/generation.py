@@ -12,14 +12,13 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from loguru import logger
 from nicegui import ui
 
-from vor.config import PROJECT_ROOT, settings
-from vor.db import Database
-from vor.excel_builder import build_vor
+from vor.exceptions import VorBuilderError
 from vor.models import WorkItem
-from vor.pipeline import generate_vor
+from vor.services import generation as generation_service
+from vor.services import specs as spec_service
+from vor.services import vors as vors_service
 from vor.ui.state import (
     get_last_spec_id,
     get_last_vor_id,
@@ -179,29 +178,7 @@ def _refresh_vor_list(selected_id: Any = None) -> None:
     if _header_table is None:
         return
 
-    with Database() as db:
-        vors = db.list_vor_documents()
-        specs = {s["id"]: s for s in db.list_specifications()}
-        rows: list[dict[str, Any]] = []
-        for vor in vors:
-            full = db.get_vor(vor["id"]) or {}
-            metrics = full.get("metrics") or {}
-            if not isinstance(metrics, dict):
-                metrics = {}
-            spec = specs.get(vor["spec_id"], {})
-            created = str(vor.get("created_at") or "")[:10]
-            rows.append(
-                {
-                    "id": vor["id"],
-                    "vor_code": f"ВОР-{vor['spec_code']}",
-                    "spec_code": vor["spec_code"],
-                    "revision": vor["revision"],
-                    "date": created,
-                    "discipline": spec.get("discipline", "—"),
-                    "positions": metrics.get("work_items_count", "—"),
-                    "errors": metrics.get("errors_count", "—"),
-                }
-            )
+    rows = vors_service.list_vor_overview()
 
     _header_table.rows = rows
     _header_table.update()
@@ -227,11 +204,8 @@ def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
     if _aggrid is None or vor_id in (None, ""):
         return
 
-    with Database() as db:
-        vor = db.get_vor(int(vor_id))
-        db_rows = db.get_vor_items(int(vor_id))
-        spec_id = (vor or {}).get("spec_id")
-        spec = db.get_specification(spec_id) if spec_id else None
+    content = vors_service.get_vor_positions(int(vor_id))
+    vor = content.vor
 
     if vor is None:
         if notify_missing:
@@ -241,20 +215,7 @@ def _load_vor_positions(vor_id: Any, *, notify_missing: bool = True) -> None:
             )
         return
 
-    discipline = (spec or {}).get("discipline", "ВК")
-    items: list[WorkItem] = []
-    for row in db_rows:
-        data = {
-            key: value
-            for key, value in row.items()
-            if key not in {"id", "vor_id", "idx"}
-        }
-        data["discipline"] = discipline
-        try:
-            items.append(WorkItem.model_validate(data))
-        except Exception as exc:
-            logger.warning("vor_items: пропущена строка: {}", exc)
-
+    items = content.items
     if not items and get_last_vor_id() == int(vor_id):
         saved = get_work_items()
         if saved:
@@ -297,8 +258,7 @@ async def _confirm_delete_vor(
     if not await dialog:
         return
 
-    with Database() as db:
-        db.delete_vor_cascade(int(vor_id))
+    vors_service.delete_vor_cascade(int(vor_id))
 
     _work_items = None
     _all_rows = []
@@ -420,26 +380,15 @@ def _resolve_output_path() -> Path | None:
     Returns:
         Path к существующему файлу или None.
     """
-    raw = get_output_path()
-    if not raw:
-        return None
-    path = Path(raw)
-    if not path.is_absolute():
-        path = PROJECT_ROOT / path
-    return path if path.is_file() else None
+    return vors_service.resolve_path(get_output_path())
 
 
 def _selected_output_path() -> Path | None:
     """Путь к xlsx выбранной ВОР (или последней генерации)."""
     if _selected_vor_id is not None:
-        with Database() as db:
-            vor = db.get_vor(_selected_vor_id)
-        if vor and vor.get("output_file"):
-            path = Path(str(vor["output_file"]))
-            if not path.is_absolute():
-                path = PROJECT_ROOT / path
-            if path.is_file():
-                return path
+        path = vors_service.get_vor_output_path(_selected_vor_id)
+        if path is not None:
+            return path
     return _resolve_output_path()
 
 
@@ -538,8 +487,7 @@ async def _rebuild_xlsx() -> None:
     if not _work_items or _last_spec is None:
         spec_id = get_last_spec_id()
         if spec_id is not None:
-            with Database() as db:
-                _last_spec = db.get_specification(spec_id)
+            _last_spec = spec_service.get_specification(spec_id)
 
     if not _work_items or _last_spec is None:
         ui.notify("Сначала сгенерируйте ВОР", type="warning")
@@ -552,16 +500,11 @@ async def _rebuild_xlsx() -> None:
 
     try:
         await asyncio.to_thread(
-            build_vor,
+            vors_service.rebuild_vor_xlsx,
             _work_items,
-            _last_spec["spec_code"],
-            _last_spec["revision"],
-            _last_spec.get("revision_date"),
+            _last_spec,
             path,
-            discipline=_last_spec["discipline"],
-            spec_path=_last_spec.get("source_file"),
             errors=_last_errors,
-            templates_version=None,
         )
     except PermissionError:
         ui.notify("Файл открыт в Excel — закройте и повторите", type="negative")
@@ -575,9 +518,7 @@ async def _rebuild_xlsx() -> None:
 
     vor_id = get_last_vor_id()
     if vor_id is not None:
-        with Database() as db:
-            db.save_vor_items(vor_id, _work_items)
-            db.update_vor_document(vor_id, positions=len(_work_items))
+        vors_service.save_vor_edits(vor_id, _work_items)
         _refresh_vor_list(vor_id)
 
     ui.notify("XLSX пересобран", type="positive")
@@ -742,8 +683,7 @@ def _refresh_spec_select(select: ui.select) -> None:
     Args:
         select: Элемент ui.select для обновления.
     """
-    with Database() as db:
-        specs = db.list_specifications()
+    specs = spec_service.list_specifications()
 
     options = _specs_to_select_options(specs)
     select.options = options
@@ -777,18 +717,6 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
         ui.notify("Выберите спецификацию", type="warning")
         return
 
-    # Получить данные спецификации
-    with Database() as db:
-        spec = db.get_specification(spec_id)
-
-    if spec is None:
-        ui.notify(f"Спецификация ID={spec_id} не найдена", type="negative")
-        return
-
-    if not spec.get("source_file"):
-        ui.notify("СО не имеет source_file (этап 3)", type="warning")
-        return
-
     loop = asyncio.get_running_loop()
 
     def _apply_progress(step: int, message: str) -> None:
@@ -818,15 +746,15 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
 
     try:
         result = await asyncio.to_thread(
-            generate_vor,
-            spec_path=spec["source_file"],
-            discipline=spec["discipline"],
-            spec_code=spec["spec_code"],
-            revision=spec["revision"],
+            generation_service.generate_for_spec,
+            int(spec_id),
             generator_type=generator_type,
-            db_path=settings.db_full_path,
             progress_cb=_progress_cb,
         )
+    except VorBuilderError as e:
+        loop.call_soon_threadsafe(_apply_progress, 0, "Ошибка")
+        ui.notify(str(e), type="negative")
+        return
     except Exception as e:
         loop.call_soon_threadsafe(_apply_progress, 0, "Ошибка")
         ui.notify(f"Ошибка: {e}", type="negative")
@@ -845,7 +773,7 @@ async def _generate_vor(spec_id: int | None, generator_type: str) -> None:
 
     # Обновить таблицу результатов
     _work_items = result.work_items
-    _last_spec = spec
+    _last_spec = spec_service.get_specification(int(spec_id))
     _last_errors = result.validation_errors
     save_work_items(_work_items)
     _all_rows = _work_items_to_rows(_work_items)

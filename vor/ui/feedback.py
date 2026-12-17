@@ -12,7 +12,7 @@ from typing import Any
 
 from nicegui import ui
 
-from vor.db import Database
+from vor.services import feedback as feedback_service
 from vor.ui.state import (
     get_selected_spec,
     get_selected_vor,
@@ -172,8 +172,7 @@ def _refresh_vor_select(select: ui.select) -> None:
     """
     selected_spec = get_selected_spec()
 
-    with Database() as db:
-        vors = db.list_vor_documents()
+    vors = feedback_service.list_vor_documents()
 
     if selected_spec is None:
         filtered: list[dict[str, Any]] = []
@@ -228,8 +227,7 @@ def _refresh_feedback_table() -> None:
         return
 
     vor_id = _vor_select.value
-    with Database() as db:
-        feedbacks = db.list_feedback(vor_id=vor_id)
+    feedbacks = feedback_service.list_feedback(vor_id)
 
     rows = _feedback_to_rows(feedbacks)
     _feedback_table.rows = rows
@@ -266,8 +264,7 @@ def _save_feedback() -> None:
             ui.notify("Строки: введите числа через запятую", type="warning")
             return
 
-    with Database() as db:
-        db.save_feedback(vor_id, issue_text, severity, affected_rows)
+    feedback_service.save_feedback(vor_id, issue_text, severity, affected_rows)
 
     ui.notify("Замечание сохранено", type="positive")
     _refresh_feedback_table()
@@ -275,16 +272,14 @@ def _save_feedback() -> None:
 
 def _mark_fixed(feedback_id: int) -> None:
     """Отметить замечание исправленным."""
-    with Database() as db:
-        db.mark_feedback_fixed(feedback_id)
+    feedback_service.mark_fixed(feedback_id)
     ui.notify("Отмечено исправленным", type="positive")
     _refresh_feedback_table()
 
 
 def _delete_feedback(feedback_id: int) -> None:
     """Удалить замечание."""
-    with Database() as db:
-        db.delete_feedback(feedback_id)
+    feedback_service.delete_feedback(feedback_id)
     ui.notify("Удалено", type="info")
     _refresh_feedback_table()
 

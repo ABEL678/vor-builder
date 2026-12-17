@@ -6,24 +6,15 @@
 """
 
 import asyncio
-import hashlib
-import sqlite3
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from nicegui import app, ui
-from openpyxl import Workbook
 
-from vor.config import PROJECT_ROOT
-from vor.db import Database
-from vor.spec_parser import parse_spec, parse_spec_meta
+from vor.services import specs as spec_service
+from vor.services.errors import SpecificationInUseError
 from vor.ui.state import save_selected_spec
-
-# Каталог для загруженных через UI файлов СО
-UPLOAD_DIR = PROJECT_ROOT / "data" / "input"
-# Каталог экспорта
-OUTPUT_DIR = PROJECT_ROOT / "data" / "output"
 
 # ============================================
 # КОЛОНКИ ТАБЛИЦЫ
@@ -159,8 +150,7 @@ async def _confirm_delete(
         yes_button: Кнопка «Да» (блокируется при связанных ВОР).
         cascade_button: Кнопка «Удалить вместе с ВОР».
     """
-    with Database() as db:
-        vors = [v for v in db.list_vor_documents() if v["spec_id"] == spec_id]
+    vors = spec_service.list_vors_for_spec(spec_id)
 
     label.set_text(f"Удалить СО ID={spec_id}? Связанных ВОР: {len(vors)}")
     yes_button.enabled = not vors
@@ -172,13 +162,9 @@ async def _confirm_delete(
         return
 
     try:
-        with Database() as db:
-            if result == "cascade":
-                db.delete_specification_cascade(spec_id)
-            else:
-                db.delete_specification(spec_id)
-    except sqlite3.IntegrityError:
-        ui.notify("Нельзя удалить: есть связанные ВОР", type="warning")
+        spec_service.delete_specification(spec_id, cascade=(result == "cascade"))
+    except SpecificationInUseError as exc:
+        ui.notify(str(exc), type="warning")
         return
 
     _refresh_specs(table)
@@ -194,8 +180,7 @@ def _load_spec_items(spec_id: int) -> None:
     if _spec_items_table is None or _spec_items_dialog is None:
         return
 
-    with Database() as db:
-        items = db.get_spec_items(spec_id)
+    items = spec_service.get_spec_items(spec_id)
 
     if not items:
         ui.notify("Позиции не сохранены (старая СО)", type="warning")
@@ -224,36 +209,11 @@ def _export_spec_xlsx(spec_id: int) -> None:
     Args:
         spec_id: ID спецификации.
     """
-    with Database() as db:
-        items = db.get_spec_items(spec_id)
-        spec = db.get_specification(spec_id)
-
-    if spec is None:
-        return
-    if not items:
+    path = spec_service.export_spec_xlsx(spec_id)
+    if path is None:
         ui.notify("Позиции не сохранены (старая СО)", type="warning")
         return
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "СО"
-    ws.append(["№", "Тип/марка", "Наименование", "Ед.", "Кол-во", "Блок", "Система"])
-    for idx, item in enumerate(items, start=1):
-        ws.append(
-            [
-                idx,
-                item.get("type_mark", ""),
-                item.get("name", ""),
-                item.get("unit", ""),
-                item.get("quantity", 0),
-                item.get("block", ""),
-                item.get("section", ""),
-            ]
-        )
-
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUTPUT_DIR / f"СО-{spec['spec_code']}.xlsx"
-    wb.save(path)
     ui.download(str(path), filename=path.name)
 
 
@@ -269,41 +229,23 @@ async def _on_upload_file(e) -> None:
         ui.notify("Поддерживаются только .xlsx/.xlsm", type="warning")
         return
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    dest = UPLOAD_DIR / upload.name
+    upload_dir = spec_service.UPLOAD_DIR
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    dest = upload_dir / upload.name
     await upload.save(dest)
 
+    discipline = app.storage.user.get("selected_discipline", "ВК")
     try:
-        items = await asyncio.to_thread(parse_spec, dest)
-        meta = await asyncio.to_thread(parse_spec_meta, dest)
+        result = await asyncio.to_thread(
+            spec_service.import_spec_file, dest, discipline=discipline
+        )
     except Exception as exc:
         ui.notify(f"Ошибка разбора СО: {exc}", type="negative")
         return
 
-    discipline = app.storage.user.get("selected_discipline", "ВК")
-    spec_code = meta.get("spec_code") or dest.stem
-    revision = meta.get("revision") or "РЕВ. 00"
-    try:
-        revision_date = date.fromisoformat(meta.get("date") or "")
-    except ValueError:
-        revision_date = date.today()
-
-    source_hash = hashlib.sha256(dest.read_bytes()).hexdigest()
-    with Database() as db:
-        spec_id = db.save_specification(
-            spec_code=spec_code,
-            revision=revision,
-            revision_date=revision_date,
-            discipline=discipline,
-            source_file=str(dest),
-            source_hash=source_hash,
-            parsed_data={"count": len(items)},
-        )
-        db.save_spec_items(spec_id, items)
-
     if _specs_table is not None:
         _refresh_specs(_specs_table)
-    ui.notify(f"Загружено: {len(items)} позиций", type="positive")
+    ui.notify(f"Загружено: {result.items_count} позиций", type="positive")
 
 
 # ============================================
@@ -408,8 +350,7 @@ def _refresh_specs(table: ui.table, *, notify: bool = False) -> None:
         table: Элемент ui.table для обновления.
         notify: Показать уведомление о количестве СО.
     """
-    with Database() as db:
-        specs = db.list_specifications()
+    specs = spec_service.list_specifications()
 
     rows = _specs_to_rows(specs)
     table.columns = TABLE_COLUMNS

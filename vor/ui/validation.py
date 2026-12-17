@@ -9,13 +9,13 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from typing import Any
 
 from nicegui import ui
 
-from vor.db import Database
-from vor.pipeline import generate_vor
+from vor.exceptions import VorBuilderError
+from vor.services import specs as spec_service
+from vor.services import validation as validation_service
 from vor.ui.state import (
     get_generator_type,
     get_selected_spec,
@@ -197,8 +197,7 @@ def _refresh_spec_select(select: ui.select) -> None:
     Args:
         select: Элемент ui.select для обновления.
     """
-    with Database() as db:
-        specs = db.list_specifications()
+    specs = spec_service.list_specifications()
 
     options = _specs_to_select_options(specs)
     select.options = options
@@ -228,17 +227,6 @@ async def _check_validation(spec_id: int | None) -> None:
 
     generator_type = get_generator_type()
 
-    with Database() as db:
-        spec = db.get_specification(spec_id)
-
-    if spec is None:
-        ui.notify(f"Спецификация ID={spec_id} не найдена", type="negative")
-        return
-
-    if not spec.get("source_file"):
-        ui.notify("СО не имеет source_file (этап 3)", type="warning")
-        return
-
     # Очистить результаты предыдущего прогона
     if _error_table is not None:
         _error_table.rows = []
@@ -249,15 +237,13 @@ async def _check_validation(spec_id: int | None) -> None:
 
     try:
         result = await asyncio.to_thread(
-            generate_vor,
-            spec_path=spec["source_file"],
-            discipline=spec["discipline"],
-            spec_code=spec["spec_code"],
-            revision=spec["revision"],
+            validation_service.validate_for_spec,
+            int(spec_id),
             generator_type=generator_type,
-            db_path=None,  # не сохраняем в БД
-            output_path=Path("data/output") / f"_validation_{spec_id}.xlsx",
         )
+    except VorBuilderError as e:
+        ui.notify(str(e), type="negative")
+        return
     except Exception as e:
         ui.notify(f"Ошибка: {e}", type="negative")
         return

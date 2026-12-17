@@ -6,7 +6,7 @@
 
 **Дата:** 17.12.2026
 **Сессия:** Блок A — синхронизация документации и чистка репозитория
-**Статус:** 615 passed, 0 failed; ruff clean; main == origin/main.
+**Статус:** 642 passed, 0 failed; ruff clean; main == origin/main.
 **Этап 1:** ✅ 100% (завершён)
 **Этап 2:** ⏳ 85% (2.1–2.9 закрыты; 2.10 — финальная приёмка)
 
@@ -699,6 +699,29 @@
 - Из git удалены мусорные файлы, `.gitignore` дополнен.
 - Проверено: `main == origin/main` (0/0), push не отложен; ветка
   `main-local` — устаревший резерв, уникальных коммитов нет.
+- Шаг закрыт, коммит и push выполнены.
+
+**Сессия «Блок B, п.4»** (17.12.2026, сервисный слой):
+
+- Создан пакет `vor/services/`:
+  - `specs.py` — список/получение/удаление СО, позиции, экспорт
+    xlsx, `import_spec_file` (парсинг + сохранение + SHA-256).
+  - `vors.py` — `list_vor_overview`, `get_vor_positions`,
+    `delete_vor_cascade`, `resolve_path`, `get_vor_output_path`,
+    `rebuild_vor_xlsx`, `save_vor_edits`.
+  - `generation.py` — `generate_for_spec` (выбор СО + `generate_vor`
+    с `db_path`/`progress_cb`).
+  - `validation.py` — `validate_for_spec` (прогон без сохранения в БД).
+  - `feedback.py` — замечания (list/save/mark_fixed/delete).
+  - `errors.py` — `ServiceError`, `SpecNotFoundError`,
+    `SpecSourceMissingError`, `SpecificationInUseError`.
+- UI (`vor/ui/specs.py`, `generation.py`, `validation.py`,
+  `feedback.py`) переведён на сервисы. Убраны прямые импорты `db`,
+  `pipeline`, `spec_parser`, `excel_builder`, `openpyxl`, `sqlite3`.
+- Обновлён `ARCHITECTURE.md` (раздел 2.6 + правила зависимостей).
+- Добавлен `tests/test_services.py` — 27 тестов; в `tests/test_ui.py`
+  monkeypatch перенаправлены на сервисы (`_patch_db`).
+- Итог: **642 passed**, ruff clean.
 - Шаг закрыт, коммит и push выполнены.
 
 

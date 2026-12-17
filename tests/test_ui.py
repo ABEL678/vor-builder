@@ -19,6 +19,11 @@ from vor.db import Database
 from vor.models import Discipline, ValidationError, WorkItem
 from vor.pipeline import PipelineResult
 from vor.pipeline import generate_vor as real_generate_vor
+from vor.services import feedback as services_feedback
+from vor.services import generation as services_generation
+from vor.services import specs as services_specs
+from vor.services import validation as services_validation
+from vor.services import vors as services_vors
 from vor.ui import feedback, generation, specs, validation
 from vor.ui.state import (
     clear,
@@ -30,9 +35,21 @@ from vor.ui.state import (
     save_selected_spec,
 )
 
+
 # ============================================
 # ФЕЙКИ (data/vor.db не трогаем)
 # ============================================
+def _patch_db(monkeypatch, fake_db) -> None:
+    """Подменить Database во всех модулях сервисного слоя."""
+    for module in (
+        services_specs,
+        services_vors,
+        services_generation,
+        services_validation,
+        services_feedback,
+    ):
+        monkeypatch.setattr(module, "Database", lambda *a, **k: fake_db)
+
 
 _SPEC = {
     "id": 1,
@@ -401,9 +418,9 @@ async def test_switch_tabs_preserves_state(user):
 async def test_generation_tab_spinner_removed(user, tmp_path, monkeypatch):
     """После генерации спиннер удалён, путь сохранён, скачивание доступно."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation, "generate_vor", lambda **kwargs: _fake_result(tmp_path)
+        services_generation, "generate_vor", lambda **kwargs: _fake_result(tmp_path)
     )
     clear()
 
@@ -426,8 +443,8 @@ async def test_generation_requires_spec(user, monkeypatch):
     """«Сгенерировать» без выбора СО → warning, пайплайн не вызывается."""
     fake_db = _FakeDB()
     fake_generate = MagicMock()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    _patch_db(monkeypatch, fake_db)
+    monkeypatch.setattr(services_generation, "generate_vor", fake_generate)
     clear()
 
     await user.open("/")
@@ -440,9 +457,9 @@ async def test_generation_requires_spec(user, monkeypatch):
 async def test_validation_tab_check_button(user, tmp_path, monkeypatch):
     """«Проверить» запускает пайплайн и показывает итог."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        validation, "generate_vor", lambda **kwargs: _fake_result(tmp_path)
+        services_validation, "generate_vor", lambda **kwargs: _fake_result(tmp_path)
     )
     clear()
 
@@ -461,8 +478,8 @@ async def test_validation_requires_spec(user, monkeypatch):
     """«Проверить» без выбора СО → warning, пайплайн не вызывается."""
     fake_db = _FakeDB()
     fake_generate = MagicMock()
-    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(validation, "generate_vor", fake_generate)
+    _patch_db(monkeypatch, fake_db)
+    monkeypatch.setattr(services_validation, "generate_vor", fake_generate)
     clear()
 
     await user.open("/")
@@ -475,7 +492,7 @@ async def test_validation_requires_spec(user, monkeypatch):
 async def test_feedback_tab_save_issue(user, monkeypatch):
     """«Сохранить» пишет замечание через DB (фейк, не data/vor.db)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
@@ -500,7 +517,7 @@ async def test_feedback_save_requires_vor(user, monkeypatch):
     """«Сохранить» без выбора ВОР → warning, БД не трогается."""
     fake_db = _FakeDB()
     fake_db.list_vor_documents = lambda: []
-    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -513,7 +530,7 @@ async def test_feedback_save_requires_vor(user, monkeypatch):
 async def test_specs_tab_table_columns(user, monkeypatch):
     """Таблица «Спецификации» имеет 8 колонок, «Обновить» не падает."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -534,7 +551,7 @@ async def test_specs_tab_table_columns(user, monkeypatch):
 async def test_specs_tab_delete_dialog(user, monkeypatch):
     """«Удалить СО» → подтверждение → db.delete_specification."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -550,7 +567,7 @@ async def test_specs_tab_delete_dialog(user, monkeypatch):
 async def test_feedback_tab_mark_fixed(user, monkeypatch):
     """«Отметить» → db.mark_feedback_fixed и обновление таблицы."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
@@ -567,7 +584,7 @@ async def test_feedback_tab_mark_fixed(user, monkeypatch):
 async def test_feedback_tab_delete(user, monkeypatch):
     """«Удалить замечание» → db.delete_feedback и обновление таблицы."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
@@ -584,14 +601,14 @@ async def test_feedback_tab_delete(user, monkeypatch):
 async def test_generation_progress_bar(user, tmp_path, monkeypatch):
     """Прогресс-бар обновляется шагами пайплайна (fake generate_vor)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
 
     def fake_generate(**kwargs):
         kwargs["progress_cb"](4, "Группировка")
         kwargs["progress_cb"](8, "Excel")
         return _fake_result(tmp_path)
 
-    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    monkeypatch.setattr(services_generation, "generate_vor", fake_generate)
     clear()
 
     await user.open("/")
@@ -611,9 +628,9 @@ async def test_generation_progress_bar(user, tmp_path, monkeypatch):
 async def test_generation_aggrid_editable(user, tmp_path, monkeypatch):
     """AG Grid создан с editable-колонками и строками WorkItem."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation,
+        services_generation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
     )
@@ -642,14 +659,14 @@ async def test_generation_aggrid_editable(user, tmp_path, monkeypatch):
 async def test_generation_cell_edit_and_rebuild(user, tmp_path, monkeypatch):
     """Правка ячейки попадает в WorkItem, «Пересобрать XLSX» вызывает build_vor."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation,
+        services_generation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
     )
     fake_build = MagicMock(return_value=(tmp_path / "ВОР.xlsx", []))
-    monkeypatch.setattr(generation, "build_vor", fake_build)
+    monkeypatch.setattr(services_vors, "build_vor", fake_build)
     (tmp_path / "ВОР.xlsx").write_bytes(b"x")
     clear()
 
@@ -678,9 +695,9 @@ async def test_generation_cell_edit_rejects_negative_quantity(
 ):
     """Отрицательное количество отклоняется, WorkItem не меняется."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation,
+        services_generation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
     )
@@ -707,7 +724,7 @@ async def test_generation_cell_edit_rejects_negative_quantity(
 async def test_delete_spec_with_vor_disabled(user, monkeypatch):
     """Связанные ВОР блокируют удаление СО."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -727,7 +744,7 @@ async def test_delete_spec_with_vor_disabled(user, monkeypatch):
 async def test_delete_spec_cascade(user, monkeypatch):
     """«Удалить вместе с ВОР» вызывает каскадное удаление."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -744,7 +761,7 @@ async def test_delete_spec_cascade(user, monkeypatch):
 async def test_refresh_specs_notify(user, monkeypatch):
     """«Обновить» перечитывает БД и показывает количество СО."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -756,11 +773,11 @@ async def test_refresh_specs_notify(user, monkeypatch):
 async def test_upload_file(user, tmp_path, monkeypatch):
     """ui.upload → parse_spec → db.save_specification."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(specs, "UPLOAD_DIR", tmp_path)
-    monkeypatch.setattr(specs, "parse_spec", lambda path: [dict(_SPEC)])
+    _patch_db(monkeypatch, fake_db)
+    monkeypatch.setattr(services_specs, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(services_specs, "parse_spec", lambda path: [dict(_SPEC)])
     monkeypatch.setattr(
-        specs,
+        services_specs,
         "parse_spec_meta",
         lambda path: {
             "spec_code": "СО-2",
@@ -795,7 +812,7 @@ async def test_upload_file(user, tmp_path, monkeypatch):
 async def test_spec_items_table(user, monkeypatch):
     """«Показать позиции» заполняет таблицу позиций СО."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -811,8 +828,8 @@ async def test_spec_items_table(user, monkeypatch):
 async def test_export_spec(user, tmp_path, monkeypatch):
     """«Экспорт в Excel» пишет файл СО-<spec_code>.xlsx."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(specs, "OUTPUT_DIR", tmp_path)
+    _patch_db(monkeypatch, fake_db)
+    monkeypatch.setattr(services_specs, "OUTPUT_DIR", tmp_path)
     clear()
 
     await user.open("/")
@@ -829,7 +846,7 @@ async def test_export_spec(user, tmp_path, monkeypatch):
 async def test_aggrid_min_width(user, monkeypatch):
     """Колонка «Наименование» имеет minWidth и flex (не схлопывается)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -845,7 +862,7 @@ async def test_aggrid_min_width(user, monkeypatch):
 async def test_aggrid_columns(user, monkeypatch):
     """columnDefs: фильтры, «СО (строки)», блок, сортировка."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -868,7 +885,7 @@ async def test_aggrid_columns(user, monkeypatch):
 async def test_aggrid_filter_options(user, monkeypatch):
     """Грид включает фильтры, floatingFilter и multiRow-выделение."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -883,7 +900,7 @@ async def test_aggrid_filter_options(user, monkeypatch):
 async def test_aggrid_quick_filter_input(user, monkeypatch):
     """Над гридом есть поле «Поиск по наименованию»."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -896,8 +913,8 @@ async def test_hybrid_guard(user, monkeypatch):
     """«Гибрид» не вызывает пайплайн и показывает предупреждение."""
     fake_db = _FakeDB()
     fake_generate = MagicMock()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    _patch_db(monkeypatch, fake_db)
+    monkeypatch.setattr(services_generation, "generate_vor", fake_generate)
     clear()
 
     await user.open("/")
@@ -919,9 +936,9 @@ async def test_no_generator_radio(user):
 async def test_validation_clears_table(user, monkeypatch):
     """Перед прогоном таблица ошибок очищается (нет старых строк)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        validation, "generate_vor", MagicMock(side_effect=RuntimeError("boom"))
+        services_validation, "generate_vor", MagicMock(side_effect=RuntimeError("boom"))
     )
     clear()
 
@@ -950,9 +967,9 @@ def test_validation_errors_to_rows_str_severity():
 async def test_validation_tab_renders_str_severity(user, tmp_path, monkeypatch):
     """Таблица валидации заполняется даже при severity-str."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        validation,
+        services_validation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, errors=[_make_str_severity_error()]),
     )
@@ -977,7 +994,7 @@ async def test_validation_tab_renders_str_severity(user, tmp_path, monkeypatch):
 async def test_feedback_filters_by_spec(user, monkeypatch):
     """В селекте «Замечания» только ВОР выбранной СО, дата отформатирована."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
@@ -991,7 +1008,7 @@ async def test_feedback_filters_by_spec(user, monkeypatch):
 async def test_feedback_auto_selects_latest_vor(user, monkeypatch):
     """Если selected_vor не сохранён — выбирается самый свежий ВОР СО."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(feedback, "get_selected_spec", lambda: 1)
     clear()
 
@@ -1003,7 +1020,7 @@ async def test_feedback_auto_selects_latest_vor(user, monkeypatch):
 async def test_open_spec_switches_tab(user, monkeypatch):
     """«Открыть СО» → next_tab="gen" → после reload активна «Генерация ВОР»."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1023,9 +1040,9 @@ async def test_open_spec_switches_tab(user, monkeypatch):
 async def test_open_spec_restores_select(user, monkeypatch):
     """После reload select'ы «Генерация»/«Валидация» показывают выбранную СО."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
+    _patch_db(monkeypatch, fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1047,9 +1064,9 @@ async def test_generation_writes_to_db(user, tmp_path, monkeypatch):
         **_SPEC,
         "source_file": str(real_spec),
     }
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation, "settings", SimpleNamespace(db_full_path=str(db_file))
+        services_generation, "settings", SimpleNamespace(db_full_path=str(db_file))
     )
 
     calls: list[dict] = []
@@ -1059,7 +1076,7 @@ async def test_generation_writes_to_db(user, tmp_path, monkeypatch):
         kwargs["output_path"] = tmp_path / "ВОР.xlsx"
         return real_generate_vor(**kwargs)
 
-    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    monkeypatch.setattr(services_generation, "generate_vor", fake_generate)
     clear()
 
     await user.open("/")
@@ -1093,16 +1110,16 @@ async def test_generation_progress_bar_integration(user, tmp_path, monkeypatch):
         **_SPEC,
         "source_file": str(real_spec),
     }
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation, "settings", SimpleNamespace(db_full_path=str(db_file))
+        services_generation, "settings", SimpleNamespace(db_full_path=str(db_file))
     )
 
     def fake_generate(**kwargs):
         kwargs["output_path"] = tmp_path / "ВОР.xlsx"
         return real_generate_vor(**kwargs)
 
-    monkeypatch.setattr(generation, "generate_vor", fake_generate)
+    monkeypatch.setattr(services_generation, "generate_vor", fake_generate)
     clear()
 
     await user.open("/")
@@ -1129,9 +1146,9 @@ async def test_generation_progress_bar_integration(user, tmp_path, monkeypatch):
 async def test_generation_restores_grid_after_reload(user, tmp_path, monkeypatch):
     """После reload grid и «Пересобрать» восстанавливаются из state."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation,
+        services_generation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, _fake_work_items(), vor_id=37),
     )
@@ -1159,10 +1176,10 @@ async def test_generation_restores_grid_after_reload(user, tmp_path, monkeypatch
 async def test_no_data_labels_russian(user, monkeypatch):
     """Пустые таблицы русифицированы (нет «No data available»)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(validation, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(feedback, "Database", lambda *a, **k: fake_db)
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
+    _patch_db(monkeypatch, fake_db)
+    _patch_db(monkeypatch, fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1188,7 +1205,7 @@ def _header_table(user):
 async def test_header_table_lists_vor(user, monkeypatch):
     """Шапка — перечень всех ВОР из БД (без выбора СО)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1204,7 +1221,7 @@ async def test_header_table_lists_vor(user, monkeypatch):
 async def test_position_count_in_header(user, monkeypatch):
     """В шапке позиции/ошибки берутся из metrics ВОР."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1218,7 +1235,7 @@ async def test_position_count_in_header(user, monkeypatch):
 async def test_no_vor_select_at_top(user, monkeypatch):
     """Отдельного ui.select «ВОР» больше нет — выбор только в таблице."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1230,7 +1247,7 @@ async def test_no_vor_select_at_top(user, monkeypatch):
 async def test_spec_select_for_generation(user, monkeypatch):
     """Сверху — ui.select «СО для новой генерации»."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1246,7 +1263,7 @@ async def test_spec_select_for_generation(user, monkeypatch):
 async def test_aggrid_no_spec_code_column(user, monkeypatch):
     """В AG Grid нет колонки «СО» (ВОР выбирается сверху)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1268,7 +1285,7 @@ async def test_aggrid_no_spec_code_column(user, monkeypatch):
 async def test_show_button_in_header(user, monkeypatch):
     """В шапке есть колонка «Действия» и кнопка «Показать»."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1281,9 +1298,9 @@ async def test_show_button_in_header(user, monkeypatch):
 async def test_show_button_loads_positions(user, tmp_path, monkeypatch):
     """Кнопка «Показать» загружает позиции последней ВОР."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation,
+        services_generation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, _fake_work_items(), vor_id=37),
     )
@@ -1308,7 +1325,7 @@ async def test_show_button_loads_positions(user, tmp_path, monkeypatch):
 async def test_header_table_bigger(user, monkeypatch):
     """Таблица-шапка крупнее (text-base + min-height)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1322,7 +1339,7 @@ async def test_show_button_notify_old_vor(user, monkeypatch):
     """«Показать» без vor_items — предупреждение, грид очищается."""
     fake_db = _FakeDB()
     fake_db.get_vor_items = lambda vor_id: []
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1337,9 +1354,9 @@ async def test_show_button_notify_old_vor(user, monkeypatch):
 async def test_system_select(user, tmp_path, monkeypatch):
     """Селект «Система» содержит «Все» и системы из WorkItem."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation,
+        services_generation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, _fake_work_items()),
     )
@@ -1383,7 +1400,7 @@ async def test_tabs_order(user):
 async def test_header_table_columns(user, monkeypatch):
     """Таблица-шапка содержит 8 колонок (включая «Действия»)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1405,9 +1422,9 @@ async def test_header_table_columns(user, monkeypatch):
 async def test_last_vor_loaded_after_reload(user, tmp_path, monkeypatch):
     """После reload позиции последней ВОР восстанавливаются из state."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation,
+        services_generation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, _fake_work_items(), vor_id=37),
     )
@@ -1431,7 +1448,7 @@ async def test_last_vor_loaded_after_reload(user, tmp_path, monkeypatch):
 async def test_order_spec_header_grid(user, monkeypatch):
     """Порядок: select СО → шапка ВОР → AG Grid позиций."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1495,7 +1512,7 @@ def test_system_filter_python(monkeypatch):
 async def test_progress_bar_under_button(user, monkeypatch):
     """Прогресс-бар расположен между кнопкой и таблицей-шапкой."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1510,7 +1527,7 @@ async def test_progress_bar_under_button(user, monkeypatch):
 async def test_load_vor_positions_from_db(user, monkeypatch):
     """«Показать» загружает позиции из vor_items (не из state)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1524,7 +1541,7 @@ async def test_load_vor_positions_from_db(user, monkeypatch):
 async def test_delete_vor_button(user, monkeypatch):
     """«Удалить ВОР» → подтверждение → delete_vor_cascade."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1540,14 +1557,14 @@ async def test_delete_vor_button(user, monkeypatch):
 async def test_rebuild_updates_db(user, tmp_path, monkeypatch):
     """«Пересобрать XLSX» обновляет vor_items и метрики в БД."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     monkeypatch.setattr(
-        generation,
+        services_generation,
         "generate_vor",
         lambda **kwargs: _fake_result(tmp_path, _fake_work_items(), vor_id=37),
     )
     fake_build = MagicMock(return_value=(tmp_path / "ВОР.xlsx", []))
-    monkeypatch.setattr(generation, "build_vor", fake_build)
+    monkeypatch.setattr(services_vors, "build_vor", fake_build)
     (tmp_path / "ВОР.xlsx").write_bytes(b"x")
     clear()
 
@@ -1577,7 +1594,7 @@ async def test_download_any_vor(user, tmp_path, monkeypatch):
         "output_file": str(out_file),
         "metrics": {"work_items_count": 2, "errors_count": 0},
     }
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1594,7 +1611,7 @@ async def test_download_any_vor(user, tmp_path, monkeypatch):
 async def test_spec_items_table_wide(user, monkeypatch):
     """Диалог позиций СО широкий, строки имеют id (row-key)."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(specs, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1614,7 +1631,7 @@ async def test_load_vor_positions_not_found(user, monkeypatch):
     """Удалённая ВОР: «Показать» → notify «не найдена»."""
     fake_db = _FakeDB()
     fake_db.get_vor = lambda vor_id: None
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
@@ -1626,7 +1643,7 @@ async def test_load_vor_positions_not_found(user, monkeypatch):
 async def test_load_vor_positions_room(user, monkeypatch):
     """При загрузке из vor_items помещение (room) сохраняется в WorkItem."""
     fake_db = _FakeDB()
-    monkeypatch.setattr(generation, "Database", lambda *a, **k: fake_db)
+    _patch_db(monkeypatch, fake_db)
     clear()
 
     await user.open("/")
