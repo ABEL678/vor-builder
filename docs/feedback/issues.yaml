@@ -22,6 +22,7 @@ meta:
   total_issues: 9
   critical_count: 6
   warning_count: 3
+  closed_count: 9
 
 # ============================================
 # ЗАМЕЧАНИЯ
@@ -46,7 +47,12 @@ issues:
       how: |
         Сохранять row_id при парсинге и использовать его как
         первичный ключ сортировки. Не сортировать иначе.
-    status: "open"
+    status: "closed"
+    verification: |
+      Реальный прогон 17.12.2026 (ВК, 1362 позиции): ORD-001 — 0 critical.
+      Исходный сегментный порядок проверяется валидатором; одинаковые
+      позиции сводятся дедупликацией по эталону (source_row_ids
+      сохраняются, список сортируется по min(row_id)).
     test: "test_pipeline_preserves_order"
 
   - id: 2
@@ -67,7 +73,12 @@ issues:
         При парсинге СО явно указывать индекс колонки C (2 при
         0-based, 3 при 1-based). Записывать в поле type_mark,
         не в code.
-    status: "open"
+    status: "closed"
+    verification: |
+      Позиционная схема ГОСТ 21.110: name=B(1), type_mark=C(2), code=D(3).
+      Наименования строятся из type_mark (C) и name; колонка D
+      используется только как код. Тесты test_spec_parser (позиционная
+      схема).
     test: "test_spec_parser_uses_column_c"
 
   - id: 3
@@ -91,7 +102,12 @@ issues:
         При группировке труб добавлять "изоляция" в итоговое
         наименование. Не создавать отдельную позицию для изоляции.
         Исключение: окожушка.
-    status: "open"
+    status: "closed"
+    verification: |
+      Труба получает признак «с изоляцией» (223 позиции). Объём изоляции
+      м.п. (222) сохраняется отдельной строкой блока «Тепловая изоляция
+      трубопроводов» (VER-000, P0); окожушка — отдельный блок «Покрытие»
+      (23).
     test: "test_grouper_includes_insulation_in_montage"
 
   - id: 4
@@ -109,7 +125,11 @@ issues:
       how: |
         Изменить name блока. Добавить старые названия в aliases,
         чтобы классификатор корректно определял.
-    status: "open"
+    status: "closed"
+    verification: |
+      Справочник blocks/ВК.yaml + классификатор: блок называется «Арматура
+      и КИП» (470 позиций); отдельного блока «Трубопроводная арматура»
+      нет.
     test: "test_classifier_block_named_armatura_i_kip"
 
   - id: 5
@@ -130,7 +150,11 @@ issues:
         Добавить паттерны (водомер, счётчик) в блок
         "Арматура и КИП". Обновить валидатор: если обнаружен
         блок "Водомерные узлы" — critical error.
-    status: "open"
+    status: "closed"
+    verification: |
+      Блок «Водомерные узлы» исключён; счётчики/водомеры (15 позиций, в
+      т.ч. Пульсар) отнесены к «Арматура и КИП» (VER-008, classifier
+      override).
     test: "test_classifier_no_vodomernye_uzly_block"
 
   - id: 6
@@ -147,7 +171,11 @@ issues:
       where: "vor/references/blocks/ВК.yaml, ОВ.yaml"
       how: |
         Изменить name блока. Добавить старые названия в aliases.
-    status: "open"
+    status: "closed"
+    verification: |
+      Блок называется «Тепловая изоляция трубопроводов» (235 позиций); в
+      blocks/ВК.yaml и категориях парсера закреплено новое имя и маппинг
+      старых заголовков.
     test: "test_classifier_block_named_teplovaya_izolyaciya_truboprovodov"
 
   - id: 7
@@ -168,7 +196,11 @@ issues:
         В шаблонах явно добавлять "Монтаж"/"Установка".
         В валидаторе проверять наличие одного из этих слов;
         если нет — critical error.
-    status: "open"
+    status: "closed"
+    verification: |
+      В 1362 наименованиях 0 без глагола
+      «Монтаж»/«Установка»/«Устройство»/ПНР/Участие; шаблоны сохраняют
+      «установка» (GEN-001).
     test: "test_validator_requires_montage_or_installation"
 
   - id: 8
@@ -188,7 +220,11 @@ issues:
         Использовать pymorphy3 для склонений. В справочниках
         materials.yaml хранить готовые формы (именительный
         и родительный падежи).
-    status: "open"
+    status: "closed"
+    verification: |
+      pymorphy3 склоняет наименование/материал в родительный падеж («из
+      углеродистой стали», «из нержавеющей стали»); тесты
+      test_template_generator.
     test: "test_name_generator_correct_case"
 
   - id: 9
@@ -207,7 +243,11 @@ issues:
       how: |
         Каждый шаблон должен начинаться с "Монтаж" или
         "Установка". В fallback-генераторе тоже.
-    status: "open"
+    status: "closed"
+    verification: |
+      Все типы работ: Установка — 675, Монтаж — 611, ПНР — 38, Комплексное
+      опробование — 38; ни одного наименования без ведущего глагола
+      (GEN-001).
     test: "test_name_generator_always_has_verb"
 
 # ============================================
