@@ -4,11 +4,11 @@
 > Читается после RULES.md.
 > Обновляется после каждой сессии.
 
-**Версия:** 1.2
+**Версия:** 1.3
 **Дата:** 17.12.2026
-**Текущий этап:** Этап 4 — пилот на ВК (этап 2 завершён)
-**Текущая сессия:** Блок C — прогон реальной СО, сверка 9 замечаний, закрытие этапа 2 (17.12.2026)
-**Статус:** 642 passed, 0 failed; ruff clean; `main == origin/main`; реальная ВОР: 1362 позиции, 13 warning (0 critical)
+**Текущий этап:** Этап 3 — интеграция с Витрокад (код готов, ждёт креды)
+**Текущая сессия:** Блок D — SharePoint (клиент, синхронизация, CLI load, кнопка UI) (17.12.2026)
+**Статус:** 664 passed, 0 failed; ruff clean; `main == origin/main`
 
 ---
 
@@ -28,7 +28,7 @@
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 3: Интеграция с Витрокад                  │
-    │  ░░░░░░░░░░░░░░░░░░░░░░░░   0%                  │
+    │  ██████████████████████░░  90%                  │
     └─────────────────────────────────────────────────┘
     ┌─────────────────────────────────────────────────┐
     │  ЭТАП 4: Пилот на ВК                            │
@@ -291,25 +291,29 @@
 
 **Цель:** загрузка СО из SharePoint.
 
-**Статус:** ⏳ 0% (не начат).
+**Статус:** ⏳ 90% (клиент, модели, синхронизация, CLI `load`, кнопка UI
+и тесты готовы; осталось проверить на реальном Витрокад — нужны креды).
 
 **Срок:** 2–3 дня.
 
 ### 5.1. Задачи
 
-- [ ] **3.1.** `vor/sharepoint/models.py` — модели SharePoint
-- [ ] **3.2.** `vor/sharepoint/client.py` — клиент SharePoint
-      (httpx)
-- [ ] **3.3.** `vor/sharepoint/sync.py` — синхронизация
-- [ ] **3.4.** Команда CLI `load`
-- [ ] **3.5.** Тесты клиента
+- [x] **3.1.** `vor/sharepoint/models.py` — модели SharePoint
+  (`SharePointFile`)
+- [x] **3.2.** `vor/sharepoint/client.py` — клиент SharePoint (httpx:
+  `list_files`, `download_file`, `upload_file`, контекст-менеджер)
+- [x] **3.3.** `vor/sharepoint/sync.py` — синхронизация
+  (`sync_specifications`, `SyncResult`) + `vor/services/sharepoint.py`
+- [x] **3.4.** Команда CLI `load` (`--discipline`, `--folder`)
+- [x] **3.5.** Тесты клиента (`tests/test_sharepoint_client.py` — 9,
+  `tests/test_sharepoint_sync.py` — 7)
 
 ### 5.2. Критерии готовности этапа 3
 
-- [ ] `python main.py load --discipline ВК` загружает СО из
-      Витрокад
-- [ ] СО сохраняется в `vor.db`
-- [ ] Тесты клиента зелёные
+- [ ] `python main.py load --discipline ВК` загружает СО из Витрокад
+      (код готов; требуется получить креды/URL в `.env`)
+- [x] СО сохраняется в `vor.db` (через `import_spec_file` в `sync`)
+- [x] Тесты клиента зелёные
 
 ---
 
@@ -417,7 +421,9 @@
 
 ## 11. Открытые вопросы
 
-- [ ] Доступ к Витрокад (креды, URL) — уточнить.
+- [ ] Доступ к Витрокад (креды, URL) — уточнить. Клиент, синхронизация,
+  CLI `load` и кнопка UI готовы (17.12.2026); нужны SHAREPOINT_URL /
+  SHAREPOINT_USERNAME / SHAREPOINT_PASSWORD в `.env` для живой проверки.
 - [ ] Первая СО по ВК (файл для тестов) — получить.
 - [x] **2.11j — spec_parser под позиционную схему СО — закрыто.**
   Позиционная схема ГОСТ 21.110 (A=№/раздел, B=наименование,
@@ -569,6 +575,7 @@
 | 17.12.2026 | Блок B (п.4) | Создан сервисный слой `vor/services/` (`specs`, `vors`, `generation`, `validation`, `feedback`, `errors`). UI (`specs.py`, `generation.py`, `validation.py`, `feedback.py`) переведён на сервисы: убраны прямые импорты `db`/`pipeline`/`spec_parser`/`excel_builder`/`openpyxl`/`sqlite3`. Добавлены `tests/test_services.py` (27 тестов). 642 passed, ruff clean. |
 | 17.12.2026 | Блок B (п.5) | Монолиты разбиты на пакеты с сохранением импортов: `vor/db/` (`core`, `schema`, `specs`, `vors`, `feedback`, `cache`, фасад `Database`/`DDL`) и `vor/spec_parser/` (`parser`, `columns`, `sections`, `items`, `meta`, `excel`, `rooms`, `constants`, фасад с реэкспортом). Поведение не изменилось: 642 passed, ruff clean. |
 | 17.12.2026 | Блок C | Прогон реальной СО ВК: 3022 → 1362 WorkItem, 13 warning (0 critical), «Прочее» 0. Все 9 замечаний заказчика закрыты (issues.yaml: closed, verification), VERIFICATION.md актуализирован (10/10 VER pass). Этап 2 — 100% (2.10 закрыт), этап 4 — 50%. 642 passed. |
+| 17.12.2026 | Блок D (этап 3) | Реализован SharePoint/Витрокад: `vor/sharepoint/` (`models`, `client` на httpx, `sync`, `__init__`), сервис `vor/services/sharepoint.py`, команда CLI `load`, кнопка «Загрузить из SharePoint» во вкладке «Спецификации». Тесты: `test_sharepoint_client.py` (9), `test_sharepoint_sync.py` (7), +4 CLI, +2 UI. 664 passed, ruff clean. Этап 3 — 90% (ждём креды для живой проверки). |
 
 ---
 

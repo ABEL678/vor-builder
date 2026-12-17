@@ -131,20 +131,23 @@
 
 **Что происходит:**
 
-1. Подключение к SharePoint (креды из `.env`).
-2. Поиск СО по дисциплине.
-3. Скачивание.
-4. Парсинг.
-5. Сохранение в `vor.db`.
+1. Подключение к SharePoint (креды из `.env`: `SHAREPOINT_URL`,
+   `SHAREPOINT_USERNAME`, `SHAREPOINT_PASSWORD`; папка —
+   `SHAREPOINT_SPECS_FOLDER` или `--folder`).
+2. Получение списка файлов папки (REST API
+   `GetFolderByServerRelativeUrl('...')/Files`).
+3. Скачивание `.xlsx` в `data/input/` (не-xlsx пропускаются).
+4. Парсинг и сохранение в `vor.db` (повторная ревизия обновляет запись).
 
 **Вывод:**
 
-    [INFO] Подключение к SharePoint: https://vitro.example.com
-    [INFO] Поиск СО по дисциплине: ВК
-    [INFO] Найдено файлов: 1
-    [INFO] Скачивание: АТ-РД-ВК-С-00.xlsx (2.3 МБ)
-    [INFO] Парсинг...
-    [INFO] Сохранено в vor.db (id=5, spec_code=АТ-РД-ВК-С-00)
+    [DONE] Загружено СО: 1
+      АТ-РД-ВК-С-00.xlsx → spec_id=5
+      Пропущено (не .xlsx): 1
+      [ERROR] broken.xlsx: ...
+
+**Коды возврата:** 0 — успех; 1 — ошибки по отдельным файлам;
+2 — SharePoint не настроен / ошибка подключения.
 
 ### 2.5. Команда `list`
 

@@ -300,7 +300,7 @@ async def test_specs_tab_has_buttons(user):
     await user.open("/")
     await user.should_see("Обновить")
     await user.should_see("Загрузить из файла")
-    await user.should_not_see("Загрузить из SharePoint")
+    await user.should_see("Загрузить из SharePoint")
 
 
 async def test_generation_tab_exists(user):
@@ -1651,3 +1651,41 @@ async def test_load_vor_positions_room(user, monkeypatch):
 
     assert generation._work_items is not None
     assert generation._work_items[0].room == "С.П1.01.036"
+
+
+async def test_specs_sharepoint_not_configured(user, monkeypatch):
+    """SharePoint не настроен → предупреждение, сервис не вызывается."""
+    fake_db = _FakeDB()
+    _patch_db(monkeypatch, fake_db)
+    monkeypatch.setattr(specs.sharepoint_service, "is_configured", lambda: False)
+    load_mock = MagicMock()
+    monkeypatch.setattr(specs.sharepoint_service, "load_from_sharepoint", load_mock)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Загрузить из SharePoint").click()
+
+    await user.should_see("SharePoint не настроен")
+    load_mock.assert_not_called()
+
+
+async def test_specs_sharepoint_loads(user, monkeypatch):
+    """SharePoint настроен → загрузка через сервис, таблица обновляется."""
+    fake_db = _FakeDB()
+    _patch_db(monkeypatch, fake_db)
+    monkeypatch.setattr(specs.sharepoint_service, "is_configured", lambda: True)
+    result = SimpleNamespace(
+        spec_ids=[1],
+        errors={},
+        downloaded=["СО-1.xlsx"],
+        skipped=[],
+    )
+    load_mock = MagicMock(return_value=result)
+    monkeypatch.setattr(specs.sharepoint_service, "load_from_sharepoint", load_mock)
+    clear()
+
+    await user.open("/")
+    user.find(kind=ui.button, content="Загрузить из SharePoint").click()
+
+    await user.should_see("Загружено из SharePoint: 1 СО")
+    load_mock.assert_called_once_with(discipline="ВК")

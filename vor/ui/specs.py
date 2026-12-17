@@ -12,6 +12,8 @@ from typing import Any
 
 from nicegui import app, ui
 
+from vor.exceptions import SharePointError
+from vor.services import sharepoint as sharepoint_service
 from vor.services import specs as spec_service
 from vor.services.errors import SpecificationInUseError
 from vor.ui.state import save_selected_spec
@@ -248,6 +250,42 @@ async def _on_upload_file(e) -> None:
     ui.notify(f"Загружено: {result.items_count} позиций", type="positive")
 
 
+async def _on_load_sharepoint() -> None:
+    """Загрузить СО из Витрокад (SharePoint) и обновить таблицу."""
+    if not sharepoint_service.is_configured():
+        ui.notify(
+            "SharePoint не настроен: заполните SHAREPOINT_* в .env",
+            type="warning",
+        )
+        return
+
+    discipline = app.storage.user.get("selected_discipline", "ВК")
+    ui.notify("Загрузка из SharePoint...", type="info", spinner=True)
+    try:
+        result = await asyncio.to_thread(
+            sharepoint_service.load_from_sharepoint,
+            discipline=discipline,
+        )
+    except SharePointError as exc:
+        ui.notify(str(exc), type="negative")
+        return
+    except Exception as exc:
+        ui.notify(f"Ошибка SharePoint: {exc}", type="negative")
+        return
+
+    if _specs_table is not None:
+        _refresh_specs(_specs_table)
+    if result.errors:
+        ui.notify(
+            f"Загружено: {len(result.spec_ids)}, ошибок: {len(result.errors)}",
+            type="warning",
+        )
+    else:
+        ui.notify(
+            f"Загружено из SharePoint: {len(result.spec_ids)} СО", type="positive"
+        )
+
+
 # ============================================
 # ПУБЛИЧНЫЙ ИНТЕРФЕЙС
 # ============================================
@@ -265,8 +303,8 @@ def create_specs_tab() -> None:
     «Удалить СО» спрашивает подтверждение и блокируется, если у СО
     есть связанные ВОР.
 
-    «Загрузить из файла» — ui.upload (.xlsx/.xlsm). «Загрузить из
-    SharePoint» скрыта до этапа 3.
+    «Загрузить из SharePoint» — синхронизация СО из Витрокад (этап 3).
+    «Загрузить из файла» — ui.upload (.xlsx/.xlsm).
     """
     # Таблица (глобальная переменная для обновления)
     global _specs_table
@@ -332,6 +370,10 @@ def create_specs_tab() -> None:
     # Панель кнопок
     with ui.row():
         ui.button("Обновить", on_click=lambda: _refresh_specs(table, notify=True))
+        ui.button(
+            "Загрузить из SharePoint",
+            on_click=_on_load_sharepoint,
+        )
         ui.upload(
             label="Загрузить из файла",
             on_upload=_on_upload_file,

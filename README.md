@@ -104,10 +104,11 @@
         │   ├── template.py
         │   ├── hybrid.py
         │   └── llm_client.py
-        ├── sharepoint/            # Клиент SharePoint
+        ├── sharepoint/            # Клиент SharePoint (Витрокад)
         │   ├── __init__.py
         │   ├── client.py
-        │   └── models.py
+        │   ├── models.py
+        │   └── sync.py
         ├── utils/                 # Утилиты
         │   ├── __init__.py
         │   ├── text.py
@@ -162,6 +163,10 @@
 ### CLI (этап 1)
 
     python main.py generate --spec data/input/СО_ВК.xlsx --discipline ВК
+
+### Загрузка из SharePoint (этап 3)
+
+    python main.py load --discipline ВК
 
 ### UI (этап 2)
 

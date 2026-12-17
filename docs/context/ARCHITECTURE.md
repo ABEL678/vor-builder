@@ -388,14 +388,20 @@ enricher: ПНР и «Участие в комплексном» строки е
 
 ## 9. Клиент SharePoint
 
-**Где:** `vor/sharepoint/client.py`.
+**Где:** `vor/sharepoint/` (`client.py`, `models.py`, `sync.py`) +
+`vor/services/sharepoint.py`.
 
 **Что делает:**
 
-- Аутентификация.
-- Список файлов в папке.
-- Скачивание файла.
-- Загрузка файла (опционально).
+- Аутентификация (basic auth из настроек).
+- Список файлов в папке (`list_files`).
+- Скачивание файла (`download_file`).
+- Загрузка файла (`upload_file`).
+- Синхронизация `sync_specifications`: скачивание `.xlsx`, парсинг,
+  сохранение в `vor.db` (через `vor.services.specs.import_spec_file`).
+
+**Где используется:** CLI `load`, кнопка «Загрузить из SharePoint»
+во вкладке «Спецификации».
 
 **Библиотека:** httpx.
 

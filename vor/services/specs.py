@@ -155,12 +155,14 @@ def import_spec_file(
     file_path: Path,
     *,
     discipline: str = "ВК",
+    db_path: str | Path | None = None,
 ) -> SpecImportResult:
     """Распарсить файл СО и сохранить в БД.
 
     Args:
         file_path: Путь к сохранённому xlsx-файлу СО.
         discipline: Код дисциплины.
+        db_path: Путь к БД (None — из settings).
 
     Returns:
         SpecImportResult с ID и метаданными спецификации.
@@ -176,7 +178,7 @@ def import_spec_file(
         revision_date = date.today()
 
     source_hash = hashlib.sha256(Path(file_path).read_bytes()).hexdigest()
-    with Database() as db:
+    with Database(db_path) as db:
         spec_id = db.save_specification(
             spec_code=spec_code,
             revision=revision,

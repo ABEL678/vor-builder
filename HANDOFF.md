@@ -5,11 +5,11 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 17.12.2026
-**Сессия:** Блок C — приёмка: прогон реальной СО, сверка 9 замечаний, закрытие этапа 2
-**Статус:** 642 passed, 0 failed; ruff clean; main == origin/main.
-Реальная СО ВК: 3022 → 1362 WorkItem, 13 warning (0 critical).
+**Сессия:** Блок D — SharePoint: клиент, синхронизация, CLI load, кнопка UI
+**Статус:** 664 passed, 0 failed; ruff clean; main == origin/main.
 **Этап 1:** ✅ 100% (завершён)
 **Этап 2:** ✅ 100% (2.1–2.10 закрыты)
+**Этап 3:** ⏳ 90% (код и тесты готовы; живая проверка ждёт креды)
 **Этап 4:** ⏳ 50% (4.1–4.2 выполнены; 4.3–4.4 впереди)
 
 ---
@@ -763,6 +763,26 @@
 - Этап 4: 4.1 (прогон) и 4.2 (сверка) выполнены — 50%.
 - Итог: 642 passed, ruff clean. Коммит и push выполнены.
 
+**Сессия «Блок D»** (17.12.2026, этап 3 — SharePoint/Витрокад):
+
+- `vor/sharepoint/models.py` — `SharePointFile` (pydantic, extra=ignore).
+- `vor/sharepoint/client.py` — `SharePointClient` (httpx, basic auth):
+  `list_files` (REST `GetFolderByServerRelativeUrl('...')/Files`),
+  `download_file` (полный URL или серверный путь), `upload_file`
+  (`Files/add(url='...',overwrite=true)`), контекст-менеджер.
+- `vor/sharepoint/sync.py` — `sync_specifications` + `SyncResult`:
+  качает `.xlsx` в `data/input`, парсит и сохраняет в БД через
+  `vor.services.specs.import_spec_file` (получил параметр `db_path`);
+  не-xlsx пропускает, ошибки по файлам копит в `errors`.
+- `vor/services/sharepoint.py` — `is_configured`, `load_from_sharepoint`
+  (настройки из `.env`).
+- CLI: `main.py load [--discipline] [--folder]` (0/1/2 коды).
+- UI: кнопка «Загрузить из SharePoint» во вкладке «Спецификации»
+  (проверка настроек, уведомления, обновление таблицы).
+- Тесты: `test_sharepoint_client.py` (9), `test_sharepoint_sync.py` (7),
+  `test_main.py` (+4), `test_ui.py` (+2, обновлён тест кнопок).
+- Итог: **664 passed**, ruff clean. Коммит и push выполнены.
+
 
 ---
 
@@ -772,11 +792,12 @@
 
 Прогресс: этап 0 — 100%, этап 1 — 100% (✅ завершён).
 
-**Следующая сессия:** этап 4 — 4.3/4.4 (итерации и согласование
-с заказчиком); затем Блок D плана аудита (SharePoint/этап 3,
-справочники ОВ, гибридный LLM/этап 6).
+**Следующая сессия:** этап 3 — живая проверка SharePoint (нужны
+SHAREPOINT_URL/USERNAME/PASSWORD в `.env`); этап 4 — 4.3/4.4 (итерации
+и согласование с заказчиком); затем справочники ОВ (этап 5) и
+гибридный LLM (этап 6).
 
-**Прогресс этапа 2:** 100% (2.1–2.10 завершены). Этап 4: 50%.
+**Прогресс:** этап 2 — 100%, этап 3 — 90%, этап 4 — 50%.
 
 ---
 

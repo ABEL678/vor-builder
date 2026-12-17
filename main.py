@@ -7,6 +7,7 @@
 
     python main.py generate --spec data/input/СО_ВК.xlsx --discipline ВК
     python main.py validate --spec data/input/СО_ВК.xlsx --discipline ВК
+    python main.py load --discipline ВК
     python main.py list
     python main.py version
 """
@@ -22,8 +23,9 @@ from loguru import logger
 
 from vor.config import PROJECT_ROOT
 from vor.db import Database
-from vor.exceptions import VorBuilderError
+from vor.exceptions import SharePointError, VorBuilderError
 from vor.pipeline import generate_vor
+from vor.services.sharepoint import load_from_sharepoint
 
 # ====================================================================
 # КОНСТАНТЫ
@@ -202,6 +204,37 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_load(args: argparse.Namespace) -> int:
+    """Команда load — загрузить СО из Витрокад (SharePoint).
+
+    Args:
+        args: Парсинг аргументов argparse.
+
+    Returns:
+        Код возврата (0 — успех, 1 — ошибки по отдельным файлам).
+    """
+    try:
+        result = load_from_sharepoint(
+            folder=args.folder,
+            discipline=args.discipline,
+        )
+    except SharePointError as e:
+        _exit_with_error(f"Ошибка: {e}", code=2)
+    except Exception as e:
+        _exit_with_error(f"Ошибка загрузки из SharePoint: {e}", code=2)
+
+    print(f"[DONE] Загружено СО: {len(result.spec_ids)}")  # noqa: T201
+    for name, spec_id in zip(result.downloaded, result.spec_ids, strict=True):
+        print(f"  {name} → spec_id={spec_id}")  # noqa: T201
+    if result.skipped:
+        print(f"  Пропущено (не .xlsx): {len(result.skipped)}")  # noqa: T201
+    if result.errors:
+        for name, error in result.errors.items():
+            print(f"  [ERROR] {name}: {error}")  # noqa: T201
+        return 1
+    return 0
+
+
 def cmd_version(_args: argparse.Namespace) -> int:
     """Команда version — версия приложения.
 
@@ -276,6 +309,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--spec", required=True, help="Путь к СО (xlsx)")
     p_val.add_argument("--discipline", required=True, help="Дисциплина")
 
+    # load
+    p_load = subparsers.add_parser(
+        "load",
+        help="Загрузить СО из Витрокада (SharePoint)",
+    )
+    p_load.add_argument(
+        "--discipline",
+        default="ВК",
+        help="Дисциплина (ВК, ОВ1, ...)",
+    )
+    p_load.add_argument(
+        "--folder",
+        default=None,
+        help="Папка на сайте SharePoint (по умолчанию — из .env)",
+    )
+
     # list
     p_list = subparsers.add_parser("list", help="Список загруженных СО")
     p_list.add_argument(
@@ -312,6 +361,7 @@ def main() -> None:
     commands: dict[str, callable] = {
         "generate": cmd_generate,
         "validate": cmd_validate,
+        "load": cmd_load,
         "list": cmd_list,
         "version": cmd_version,
     }

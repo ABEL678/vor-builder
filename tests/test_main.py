@@ -173,3 +173,71 @@ def test_generate_no_db_flag() -> None:
             tmp_spec.unlink()
         if tmp_output.exists():
             tmp_output.unlink()
+
+
+def test_load_help() -> None:
+    """load --help → содержит --discipline и --folder."""
+    result = _cli("load", "--help")
+    assert result.returncode == 0
+    assert "--discipline" in result.stdout
+    assert "--folder" in result.stdout
+
+
+def test_cmd_load_success(monkeypatch, capsys) -> None:
+    """cmd_load: успешная загрузка → код 0 и сводка."""
+    import argparse
+
+    import main as main_module
+    from vor.sharepoint.sync import SyncResult
+
+    result = SyncResult(
+        downloaded=["a.xlsx", "b.xlsx"],
+        spec_ids=[1, 2],
+        skipped=["c.txt"],
+    )
+    monkeypatch.setattr(main_module, "load_from_sharepoint", lambda **kw: result)
+
+    code = main_module.cmd_load(argparse.Namespace(folder=None, discipline="ВК"))
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "[DONE] Загружено СО: 2" in out
+    assert "a.xlsx → spec_id=1" in out
+    assert "Пропущено (не .xlsx): 1" in out
+
+
+def test_cmd_load_partial_errors(monkeypatch, capsys) -> None:
+    """cmd_load: ошибка по файлу → код 1 и строка [ERROR]."""
+    import argparse
+
+    import main as main_module
+    from vor.sharepoint.sync import SyncResult
+
+    result = SyncResult(
+        downloaded=["a.xlsx"],
+        spec_ids=[1],
+        errors={"b.xlsx": "boom"},
+    )
+    monkeypatch.setattr(main_module, "load_from_sharepoint", lambda **kw: result)
+
+    code = main_module.cmd_load(argparse.Namespace(folder=None, discipline="ВК"))
+
+    assert code == 1
+    assert "[ERROR] b.xlsx: boom" in capsys.readouterr().out
+
+
+def test_cmd_load_sharepoint_error(monkeypatch) -> None:
+    """cmd_load: SharePointError → exit(2)."""
+    import argparse
+
+    import main as main_module
+    from vor.exceptions import SharePointError
+
+    def boom(**kwargs):
+        raise SharePointError("не настроен")
+
+    monkeypatch.setattr(main_module, "load_from_sharepoint", boom)
+
+    with pytest.raises(SystemExit) as exc:
+        main_module.cmd_load(argparse.Namespace(folder=None, discipline="ВК"))
+    assert exc.value.code == 2
