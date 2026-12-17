@@ -91,7 +91,19 @@ COMMIT_MSG.txt
 _diag_*.py
 _diag_*.txt
 _git.py
+_cleanup.py
 data/output/*.txt
+
+# --- Мусор от ручных команд (боязнь случайного коммита) ---
+/bool
+/Database
+/None
+/main
+_diag_output.txt
+test_debug.xlsx
+.gitcommit*
+.gitmsg*
+.git_commit_msg.txt
 
 # из origin (e6403d0)
 .gigacode/
