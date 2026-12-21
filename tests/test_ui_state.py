@@ -72,10 +72,10 @@ def test_save_selected_spec_none():
     assert get_selected_spec() is None
 
 
-def test_generator_type_hybrid_normalized_to_template():
-    """Старый state "hybrid" читается как "template" (этап 6 не реализован)."""
+def test_generator_type_hybrid_roundtrip():
+    """Тип генератора "hybrid" сохраняется и читается (этап 6)."""
     save_generator_type("hybrid")
-    assert get_generator_type() == "template"
+    assert get_generator_type() == "hybrid"
 
 
 def test_clear_resets_to_default():
@@ -175,7 +175,7 @@ def test_fallback_stores_values_when_storage_unavailable(monkeypatch):
     assert get_selected_vor() == 7
 
     save_generator_type("hybrid")
-    assert get_generator_type() == "template"
+    assert get_generator_type() == "hybrid"
 
     save_output_path("data/output/x.xlsx")
     assert get_output_path() == "data/output/x.xlsx"

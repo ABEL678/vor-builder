@@ -41,7 +41,11 @@ from vor.exceptions import (
 )
 from vor.grouper import group_items
 from vor.models import ValidationError, WorkItem
-from vor.name_generator import NameGenerator, TemplateGenerator
+from vor.name_generator import (
+    HybridGenerator,
+    NameGenerator,
+    TemplateGenerator,
+)
 from vor.normalizer import normalize_items
 from vor.spec_parser import DEFAULT_SPEC_REVISION, parse_spec, parse_spec_meta
 from vor.validator import validate
@@ -216,12 +220,17 @@ def _compute_hash(file_path: Path) -> str:
     return sha256.hexdigest()[:16]
 
 
-def _get_generator(discipline: str, generator_type: str) -> NameGenerator:
+def _get_generator(
+    discipline: str,
+    generator_type: str,
+    db_path: str | Path | None = None,
+) -> NameGenerator:
     """Создать генератор наименований по типу.
 
     Args:
         discipline: Код дисциплины (напр. "ВК").
         generator_type: "template" | "hybrid" | "fine_tuned".
+        db_path: Путь к БД для кэша LLM (для hybrid).
 
     Returns:
         Экземпляр NameGenerator.
@@ -233,8 +242,7 @@ def _get_generator(discipline: str, generator_type: str) -> NameGenerator:
     if generator_type == "template":
         return TemplateGenerator(discipline)
     if generator_type == "hybrid":
-        # TODO: HybridGenerator (этап 2)
-        raise NotImplementedError("HybridGenerator — этап 2")
+        return HybridGenerator(discipline, db_path=db_path)
     if generator_type == "fine_tuned":
         # TODO: FineTunedGenerator (этап 3)
         raise NotImplementedError("FineTunedGenerator — этап 3")
@@ -385,7 +393,7 @@ def generate_vor(
     # =========================================================================
     logger.info("Шаг 5/8: Генерация наименований...")
     try:
-        generator = _get_generator(discipline, generator_type)
+        generator = _get_generator(discipline, generator_type, db_path)
     except (ValueError, NotImplementedError) as e:
         logger.error("Ошибка выбора генератора: {}", e)
         raise

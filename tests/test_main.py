@@ -9,7 +9,7 @@
 - validate с несуществующим файлом → код возврата 2
 - --help → содержит все 4 команды
 - Без команды → exit(1)
-- generate --generator hybrid → NotImplementedError
+- generate --generator hybrid (файл не найден) → код 2
 - generate --no-db → output создан, БД не тронута
 """
 

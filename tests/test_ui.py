@@ -909,28 +909,37 @@ async def test_aggrid_quick_filter_input(user, monkeypatch):
     await user.should_see("Ведомость объёмов работ (ВОР)")
 
 
-async def test_hybrid_guard(user, monkeypatch):
-    """«Гибрид» не вызывает пайплайн и показывает предупреждение."""
+async def test_hybrid_passes_generator_type(user, tmp_path, monkeypatch):
+    """Галочка LLM включает генератор hybrid (этап 6)."""
     fake_db = _FakeDB()
-    fake_generate = MagicMock()
     _patch_db(monkeypatch, fake_db)
+    calls: list[dict] = []
+
+    def fake_generate(**kwargs):
+        calls.append(kwargs)
+        return _fake_result(tmp_path)
+
     monkeypatch.setattr(services_generation, "generate_vor", fake_generate)
     clear()
 
     await user.open("/")
+    select = _selects(user)[1]
     with user:
-        await generation._generate_vor(None, "hybrid")
+        select.value = "1"
+        generation._llm_checkbox.value = True
+    user.find(kind=ui.button, content="Сгенерировать").click()
 
-    await user.should_see("Гибрид пока не реализован")
-    fake_generate.assert_not_called()
+    await user.should_see("Готово: 0 позиций")
+    assert calls and calls[0]["generator_type"] == "hybrid"
 
 
 async def test_no_generator_radio(user):
-    """Радио «Генератор»/«Шаблоны» убрано — всегда template."""
+    """Радио «Генератор»/«Шаблоны» нет — LLM включается галочкой."""
     await user.open("/")
     await user.should_not_see("Генератор")
     await user.should_not_see("Шаблоны")
     await user.should_not_see("Гибрид")
+    await user.should_see("Использовать LLM (Ollama)")
 
 
 async def test_validation_clears_table(user, monkeypatch):
