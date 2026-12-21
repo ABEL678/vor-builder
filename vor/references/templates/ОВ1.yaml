@@ -1,0 +1,65 @@
+# Jinja2-шаблоны наименований для дисциплины ОВ1 (отопление).
+#
+# Плейсхолдеры — как в templates/ВК.yaml:
+#   name_nominative / name_genitive / type_mark / material / material_decl /
+#   dn / insulation_type / has_insulation / room.
+#
+# work_type в шаблонах НЕ используется: "Монтаж"/"Установка"/
+# "Устройство" зашиты литералами.
+
+templates:
+  - id: equipment
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Оборудование"
+    required_words:
+      - "Монтаж"
+
+  - id: valves
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Арматура и КИП"
+    required_words:
+      - "Установка"
+
+  - id: pipes
+    pattern: >-
+      Монтаж трубопровода{% if material %} из {{ material_decl }}{% endif %}{% if dn %} ⌀{{ dn }}{% endif %},
+      с фасонными изделиями{% if has_insulation %}, с изоляцией{% endif %} и креплениями
+    conditions:
+      block:
+        - "Трубопроводы"
+    required_words:
+      - "Монтаж"
+
+  - id: heating
+    pattern: >-
+      Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}
+      в комплекте{% if room %} (пом. {{ room }}){% endif %}
+    conditions:
+      block:
+        - "Отопительные приборы"
+    required_words:
+      - "Установка"
+
+  - id: insulation
+    pattern: >-
+      Устройство тепловой изоляции трубопровода{% if dn %} ⌀{{ dn }}{% endif %}{% if insulation_type %}
+      {{ insulation_type }}{% endif %}, включая крепления и оклейку
+    conditions:
+      block:
+        - "Тепловая изоляция трубопроводов"
+    required_words:
+      - "Устройство"
+
+  - id: cover
+    pattern: >-
+      Устройство защитного покрытия теплоизоляции оцинкованной сталью
+      {% if dn %}⌀{{ dn }}{% endif %}
+    conditions:
+      block:
+        - "Покрытие"
+    required_words:
+      - "Устройство"

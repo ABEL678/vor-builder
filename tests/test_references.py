@@ -83,6 +83,34 @@ class TestLoad:
         assert "INS-001" not in ids
         assert "VAL-002" not in ids
 
+    def test_load_blocks_ov1(self):
+        blocks = loader.load_blocks("ОВ1")
+        assert len(blocks) == 6
+        assert blocks["heating"]["canonical"] == "Отопительные приборы"
+        assert blocks["valves"]["canonical"] == "Арматура и КИП"
+        assert blocks["pipes"]["canonical"] == "Трубопроводы"
+        assert blocks["insulation"]["canonical"] == ("Тепловая изоляция трубопроводов")
+        assert blocks["cover"]["canonical"] == "Покрытие"
+
+    def test_load_templates_ov1(self):
+        templates = loader.load_templates("ОВ1")
+        assert len(templates) == 6
+        ids = {tpl["id"] for tpl in templates}
+        assert ids == {
+            "equipment",
+            "valves",
+            "pipes",
+            "heating",
+            "insulation",
+            "cover",
+        }
+
+    def test_load_validators_ov1(self):
+        validators = loader.load_validators("ОВ1")
+        assert len(validators) == 7
+        rule = next(r for r in validators if r["id"] == "VAL-001")
+        assert "Отопительные приборы" in rule["params"]["allowed_blocks"]
+
 
 # ========================================
 # ПОИСК

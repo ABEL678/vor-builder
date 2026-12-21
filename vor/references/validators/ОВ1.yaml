@@ -1,0 +1,61 @@
+# Правила валидации для дисциплины ОВ1 (отопление).
+# Основа — правила ВК; набор допустимых блоков дополнен
+# «Отопительными приборами».
+
+rules:
+  - id: GEN-001
+    severity: critical
+    check: must_contain_any
+    params:
+      words:
+        - "Монтаж"
+        - "Установка"
+        - "Устройство"
+    message: "Наименование должно содержать «Монтаж», «Установка» или «Устройство»"
+
+  - id: GEN-002
+    severity: critical
+    check: block_not_empty
+    message: "Блок не может быть пустым"
+
+  - id: GEN-003
+    severity: warning
+    check: material_present
+    params:
+      blocks:
+        - "Трубопроводы"
+    message: "В наименовании не указан материал"
+
+  - id: GEN-004
+    severity: warning
+    check: diameter_present
+    params:
+      blocks:
+        - "Трубопроводы"
+      units:
+        - "м.п."
+    message: "В наименовании не указан диаметр"
+
+  - id: GEN-005
+    severity: critical
+    check: quantity_positive
+    message: "Количество должно быть > 0"
+
+  - id: VAL-001
+    severity: critical
+    check: block_allowed
+    params:
+      allowed_blocks:
+        - "Оборудование"
+        - "Арматура и КИП"
+        - "Трубопроводы"
+        - "Тепловая изоляция трубопроводов"
+        - "Отопительные приборы"
+        - "Покрытие"
+        - "Прочее"
+    message: "Блок не входит в допустимые"
+
+  - id: ORD-001
+    severity: critical
+    check: order_preserved
+    message: "Порядок позиций ВОР должен соответствовать СО"

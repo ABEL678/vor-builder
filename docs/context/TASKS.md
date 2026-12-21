@@ -360,14 +360,16 @@
 
 ## 7. Этап 5. Масштабирование
 
-**Статус:** ⏳ 0% (не начат).
+**Статус:** ⏳ 5% (ОВ1 — справочники готовы; остальные дисциплины впереди).
 
 **Срок:** по плану.
 
 ### 7.1. Дисциплины
 
-- [ ] ВК (пилот)
-- [ ] ОВ1, ОВ2, ОВ3, ОВ4
+- [x] ВК (пилот)
+- [x] ОВ1 (отопление) — `blocks/templates/validators/ОВ1.yaml`,
+      классификатор/группировщик, тесты `test_ov1.py` (17.12.2026)
+- [ ] ОВ2, ОВ3, ОВ4
 - [ ] ЭМ, ЭК, ЭГ, ЭО
 - [ ] АУГПТ, ГПТ, ППА, СОУЭ, АУПС
 - [ ] СКС, АК, АСУД, АСУЭ
@@ -576,6 +578,7 @@
 | 17.12.2026 | Блок B (п.5) | Монолиты разбиты на пакеты с сохранением импортов: `vor/db/` (`core`, `schema`, `specs`, `vors`, `feedback`, `cache`, фасад `Database`/`DDL`) и `vor/spec_parser/` (`parser`, `columns`, `sections`, `items`, `meta`, `excel`, `rooms`, `constants`, фасад с реэкспортом). Поведение не изменилось: 642 passed, ruff clean. |
 | 17.12.2026 | Блок C | Прогон реальной СО ВК: 3022 → 1362 WorkItem, 13 warning (0 critical), «Прочее» 0. Все 9 замечаний заказчика закрыты (issues.yaml: closed, verification), VERIFICATION.md актуализирован (10/10 VER pass). Этап 2 — 100% (2.10 закрыт), этап 4 — 50%. 642 passed. |
 | 17.12.2026 | Блок D (этап 3) | Реализован SharePoint/Витрокад: `vor/sharepoint/` (`models`, `client` на httpx, `sync`, `__init__`), сервис `vor/services/sharepoint.py`, команда CLI `load`, кнопка «Загрузить из SharePoint» во вкладке «Спецификации». Тесты: `test_sharepoint_client.py` (9), `test_sharepoint_sync.py` (7), +4 CLI, +2 UI. 664 passed, ruff clean. Этап 3 — 90% (ждём креды для живой проверки). |
+| 21.12.2026 | Блок D (ОВ1) | Добавлена дисциплина ОВ1 (отопление): справочники `blocks/ОВ1.yaml` (6 блоков, в т.ч. «Отопительные приборы»), `templates/ОВ1.yaml` (6 шаблонов), `validators/ОВ1.yaml` (7 правил); маппинг блока в `grouper._BLOCK_TO_WORK_TYPE` и категория в `spec_parser.constants._CATEGORIES`. Тесты: `test_ov1.py` (10), +3 в `test_references.py`. Ядро не менялось. Этап 5 — 5%. |
 
 ---
 
