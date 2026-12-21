@@ -41,6 +41,14 @@ _BLOCK_TO_WORK_TYPE: dict[str, WorkType] = {
     "Воздухораспределители": WorkType.INSTALLATION,
     "Тепловая изоляция воздуховодов": WorkType.MONTAGE,
     "Огнезащита": WorkType.MONTAGE,
+    "Извещатели": WorkType.INSTALLATION,
+    "Оповещатели": WorkType.INSTALLATION,
+    "Приборы и шкафы": WorkType.MONTAGE,
+    "Кабельные линии": WorkType.MONTAGE,
+    "Осветительные приборы": WorkType.INSTALLATION,
+    "Щиты и шкафы": WorkType.MONTAGE,
+    "Электрооборудование": WorkType.MONTAGE,
+    "Электроустановочные изделия": WorkType.INSTALLATION,
 }
 
 # Подстроки для определения окожушки (не поглощается)

@@ -1,0 +1,51 @@
+# Jinja2-шаблоны наименований для дисциплины ЭМ
+# (электромонтажные работы).
+
+templates:
+  - id: equipment
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Электрооборудование"
+    required_words:
+      - "Монтаж"
+
+  - id: boards
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Щиты и шкафы"
+    required_words:
+      - "Монтаж"
+
+  - id: lighting
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Осветительные приборы"
+    required_words:
+      - "Установка"
+
+  - id: installation
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Электроустановочные изделия"
+    required_words:
+      - "Установка"
+
+  - id: cables
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Кабельные линии"
+    required_words:
+      - "Монтаж"
+
+  - id: fireproofing
+    pattern: "Устройство огнезащиты {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Огнезащита"
+    required_words:
+      - "Устройство"
