@@ -63,6 +63,12 @@ class TestDiscipline:
             "АУПС",
             "СКС",
             "АК",
+            "АСУД",
+            "АСУЭ",
+            "ВК1",
+            "ВК2",
+            "ТМ",
+            "ХЦ",
         }
         actual = {d.value for d in Discipline}
         assert actual == expected

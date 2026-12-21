@@ -1,0 +1,79 @@
+# Jinja2-шаблоны наименований для дисциплины ВК.
+# Эталон: tests/fixtures/ВОР-АТ-РД-ВК-С-00-СО12.xlsx
+#
+# Плейсхолдеры в pattern:
+#   name_nominative  — name как есть (или type_mark, если name пуст),
+#                      без ведущих "Установка/Монтаж/Устройство"
+#   name_genitive    — то же в родительном падеже (pymorphy3)
+#   type_mark        — оригинальный type_mark (с регистром)
+#   material         — канонический материал (из materials.yaml)
+#   material_decl    — материал в родительном падеже (pymorphy3)
+#   dn               — канонический DN (из diameters.yaml)
+#   insulation_type  — тип изоляции из type_mark/name
+#   item_name_decl   — type_mark в родительном падеже (легаси)
+#   support_type     — тип крепежа из type_mark (легаси)
+#
+# conditions.block принимает строку или список строк.
+# required_words — слова, которые ДОЛЖНЫ присутствовать
+#   в результате pattern. Валидатор GEN-001 проверяет их наличие.
+#
+# work_type в шаблонах НЕ используется: "Монтаж"/"Установка"/
+# "Устройство" зашиты литералами по эталону заказчика.
+
+templates:
+  - id: equipment
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Оборудование"
+    required_words:
+      - "Монтаж"
+
+  - id: valves
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Арматура и КИП"
+    required_words:
+      - "Установка"
+
+  - id: pipes
+    pattern: >-
+      Монтаж трубопровода{% if material %} из {{ material_decl }}{% endif %}{% if dn %} ⌀{{ dn }}{% endif %},
+      с фасонными изделиями{% if has_insulation %}, с изоляцией{% endif %} и креплениями
+    conditions:
+      block:
+        - "Трубопроводы"
+    required_words:
+      - "Монтаж"
+
+  - id: insulation
+    pattern: >-
+      Устройство тепловой изоляции трубопровода{% if dn %} ⌀{{ dn }}{% endif %}{% if insulation_type %}
+      {{ insulation_type }}{% endif %}, включая крепления и оклейку
+    conditions:
+      block:
+        - "Тепловая изоляция трубопроводов"
+    required_words:
+      - "Устройство"
+
+  - id: cover
+    pattern: >-
+      Устройство защитного покрытия теплоизоляции оцинкованной сталью
+      {% if dn %}⌀{{ dn }}{% endif %}
+    conditions:
+      block:
+        - "Покрытие"
+    required_words:
+      - "Устройство"
+
+  - id: sanitary
+    pattern: >-
+      Установка {{ name_nominative }}{% if type_mark %} {{ type_mark }}{% endif %}
+      в комплекте (с подключением к существующим сетям),
+      включая фасонные части и крепления{% if room %} (пом. {{ room }}){% endif %}
+    conditions:
+      block:
+        - "Санитарные приборы"
+    required_words:
+      - "Установка"

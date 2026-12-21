@@ -1,0 +1,42 @@
+# Правила валидации для дисциплины АУПС
+# (автоматическая установка пожарной автоматики).
+
+rules:
+  - id: GEN-001
+    severity: critical
+    check: must_contain_any
+    params:
+      words:
+        - "Монтаж"
+        - "Установка"
+        - "Устройство"
+    message: "Наименование должно содержать «Монтаж», «Установка» или «Устройство»"
+
+  - id: GEN-002
+    severity: critical
+    check: block_not_empty
+    message: "Блок не может быть пустым"
+
+  - id: GEN-005
+    severity: critical
+    check: quantity_positive
+    message: "Количество должно быть > 0"
+
+  - id: VAL-001
+    severity: critical
+    check: block_allowed
+    params:
+      allowed_blocks:
+        - "Оборудование"
+        - "Приборы и шкафы"
+        - "Извещатели"
+        - "Оповещатели"
+        - "Кабельные линии"
+        - "Огнезащита"
+        - "Прочее"
+    message: "Блок не входит в допустимые"
+
+  - id: ORD-001
+    severity: critical
+    check: order_preserved
+    message: "Порядок позиций ВОР должен соответствовать СО"

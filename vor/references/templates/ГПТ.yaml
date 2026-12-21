@@ -1,0 +1,69 @@
+# Jinja2-шаблоны наименований для дисциплины АУГПТ
+# (автоматическая установка газового пожаротушения (ГПТ)).
+
+templates:
+  - id: equipment
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Оборудование"
+    required_words:
+      - "Монтаж"
+
+  - id: valves
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Арматура и КИП"
+    required_words:
+      - "Установка"
+
+  - id: pipes
+    pattern: >-
+      Монтаж трубопровода{% if material %} из {{ material_decl }}{% endif %}{% if dn %} ⌀{{ dn }}{% endif %},
+      с фасонными изделиями и креплениями
+    conditions:
+      block:
+        - "Трубопроводы"
+    required_words:
+      - "Монтаж"
+
+  - id: detectors
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Извещатели"
+    required_words:
+      - "Установка"
+
+  - id: alarm
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Оповещатели"
+    required_words:
+      - "Установка"
+
+  - id: devices
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Приборы и шкафы"
+    required_words:
+      - "Монтаж"
+
+  - id: cables
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Кабельные линии"
+    required_words:
+      - "Монтаж"
+
+  - id: fireproofing
+    pattern: "Устройство огнезащиты {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Огнезащита"
+    required_words:
+      - "Устройство"

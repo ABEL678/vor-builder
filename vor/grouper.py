@@ -43,6 +43,7 @@ _BLOCK_TO_WORK_TYPE: dict[str, WorkType] = {
     "Огнезащита": WorkType.MONTAGE,
     "Извещатели": WorkType.INSTALLATION,
     "Оповещатели": WorkType.INSTALLATION,
+    "Датчики и КИП": WorkType.INSTALLATION,
     "Приборы и шкафы": WorkType.MONTAGE,
     "Кабельные линии": WorkType.MONTAGE,
     "Осветительные приборы": WorkType.INSTALLATION,
