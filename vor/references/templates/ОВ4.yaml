@@ -1,0 +1,70 @@
+# Jinja2-шаблоны наименований для дисциплины ОВ4
+# (противодымная вентиляция / дымоудаление).
+#
+# Плейсхолдеры — как в templates/ВК.yaml:
+#   name_nominative / name_genitive / type_mark / material / material_decl /
+#   dn / insulation_type / has_insulation / room.
+
+templates:
+  - id: equipment
+    pattern: "Монтаж {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Оборудование"
+    required_words:
+      - "Монтаж"
+
+  - id: valves
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Арматура и КИП"
+    required_words:
+      - "Установка"
+
+  - id: ducts
+    pattern: >-
+      Монтаж воздуховода{% if material %} из {{ material_decl }}{% endif %}{% if dn %} ⌀{{ dn }}{% endif %},
+      с фасонными частями и креплениями
+    conditions:
+      block:
+        - "Воздуховоды"
+    required_words:
+      - "Монтаж"
+
+  - id: air_distributors
+    pattern: "Установка {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}"
+    conditions:
+      block:
+        - "Воздухораспределители"
+    required_words:
+      - "Установка"
+
+  - id: insulation
+    pattern: >-
+      Устройство тепловой изоляции воздуховода{% if dn %} ⌀{{ dn }}{% endif %}{% if insulation_type %}
+      {{ insulation_type }}{% endif %}, включая крепления и оклейку
+    conditions:
+      block:
+        - "Тепловая изоляция воздуховодов"
+    required_words:
+      - "Устройство"
+
+  - id: cover
+    pattern: >-
+      Устройство защитного покрытия теплоизоляции оцинкованной сталью
+      {% if dn %}⌀{{ dn }}{% endif %}
+    conditions:
+      block:
+        - "Покрытие"
+    required_words:
+      - "Устройство"
+
+  - id: fireproofing
+    pattern: >-
+      Устройство огнезащиты {{ name_genitive }}{% if type_mark %} {{ type_mark }}{% endif %}
+    conditions:
+      block:
+        - "Огнезащита"
+    required_words:
+      - "Устройство"
