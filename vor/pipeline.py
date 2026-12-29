@@ -522,7 +522,8 @@ def generate_vor(
                 db.save_spec_items(spec_id, items)
                 logger.info("Позиции СО сохранены: {} записей", len(items))
 
-                # 2. Сохранить ВОР
+                # 2. Сохранить ВОР (повторная генерация той же СО заменяет
+                #    прежнюю ВОР, а не плодит строки)
                 vor_id = db.save_vor(
                     spec_id=spec_id,
                     vor_code=spec_code,
@@ -531,6 +532,7 @@ def generate_vor(
                     output_file=str(output_path),
                     generator_version=generator.version(),
                     metrics=metrics,
+                    replace_for_spec=True,
                 )
                 logger.info("ВОР сохранена: vor_id={}", vor_id)
                 db.save_vor_items(vor_id, work_items)

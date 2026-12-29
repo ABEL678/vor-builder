@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -281,6 +282,82 @@ def _fake_generate(**kwargs) -> PipelineResult:
         vor_id=2,
         metrics={"parsed_count": 0},
     )
+
+
+# ============================================
+# СКАЧИВАНИЕ ФАЙЛА ВОР
+# ============================================
+
+
+async def test_generation_file_download(
+    api_env: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GET /api/v1/generations/{vor_id}/file отдаёт xlsx ВОР."""
+    from vor.db import Database
+
+    monkeypatch.setattr(api_rest, "PROJECT_ROOT", api_env["tmp"])
+    vor_file = api_env["tmp"] / "data" / "output" / "ВОР-TEST.xlsx"
+    vor_file.write_bytes(b"xlsx-bytes")
+    with Database(settings.db_full_path) as db:
+        spec_id = db.save_specification(
+            spec_code="TEST",
+            revision="РЕВ. 01",
+            revision_date=date(2026, 10, 15),
+            discipline="ВК",
+        )
+        vor_id = db.save_vor(
+            spec_id=spec_id,
+            output_file="data/output/ВОР-TEST.xlsx",
+        )
+
+    async with _client(_make_app()) as client:
+        no_token = await client.get(f"/api/v1/generations/{vor_id}/file")
+        response = await client.get(
+            f"/api/v1/generations/{vor_id}/file",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+    assert no_token.status_code == 401
+    assert response.status_code == 200
+    assert response.content == b"xlsx-bytes"
+
+
+async def test_generation_file_missing_404(api_env: dict) -> None:
+    """Несуществующая ВОР → 404."""
+    async with _client(_make_app()) as client:
+        response = await client.get(
+            "/api/v1/generations/999999/file",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+    assert response.status_code == 404
+
+
+async def test_generation_file_outside_root_400(
+    api_env: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Путь файла вне корня проекта → 400 (защита от обхода)."""
+    from vor.db import Database
+
+    outside = api_env["tmp"] / "secret.txt"
+    outside.write_text("x", encoding="utf-8")
+    # PROJECT_ROOT в тесте — временный каталог; подменяем его на подкаталог
+    root = api_env["tmp"] / "proj"
+    (root / "data" / "output").mkdir(parents=True)
+    monkeypatch.setattr(api_rest, "PROJECT_ROOT", root)
+    with Database(settings.db_full_path) as db:
+        spec_id = db.save_specification(
+            spec_code="TEST",
+            revision="РЕВ. 01",
+            revision_date=date(2026, 10, 15),
+            discipline="ВК",
+        )
+        vor_id = db.save_vor(spec_id=spec_id, output_file=str(outside))
+
+    async with _client(_make_app()) as client:
+        response = await client.get(
+            f"/api/v1/generations/{vor_id}/file",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+    assert response.status_code == 400
 
 
 # ============================================

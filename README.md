@@ -192,7 +192,10 @@ NiceGUI откроет браузер на `http://localhost:8080`
   `spec` (.xlsx) или `application/json` с `spec_path` в `data/input/`;
   обязательное поле `discipline`; опционально `generator_type=hybrid` и
   настройки LLM компании `llm_base_url`/`llm_model`/`llm_api_key`
-  (`llm_provider=openai_compatible`, передаются только вместе).
+  (`llm_provider=openai_compatible`, передаются только вместе). Повторная
+  генерация той же СО заменяет прежнюю ВОР (одна ВОР на спецификацию);
+- `GET /api/v1/generations/{vor_id}/file` — скачать xlsx ВОР (для
+  передачи в документы СОД).
 
 Аутентификация — заголовок `Authorization: Bearer <токен>` или
 `X-Vor-Token`, токен из env `VOR_BUILDER_API_TOKEN`. Подробно —

@@ -338,6 +338,101 @@ def test_pipeline_db_save(tmp_path: Path, mock_work_items: list[WorkItem]) -> No
         assert len(trace) == 2  # 2 WorkItem с source_row_ids
 
 
+def test_pipeline_regeneration_replaces_previous_vor(
+    tmp_path: Path, mock_work_items: list[WorkItem]
+) -> None:
+    """Повторная генерация той же СО заменяет прежнюю ВОР, а не плодит строки."""
+    mock_spec_file = tmp_path / "СО_ВК.xlsx"
+    mock_spec_file.touch()
+    db_file = tmp_path / "vor.db"
+
+    def _run() -> object:
+        with (
+            patch("vor.pipeline.parse_spec", return_value=[_spec_item()]),
+            patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+            patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+            patch(
+                "vor.pipeline.group_items",
+                side_effect=lambda x, d: mock_work_items,
+            ),
+            patch("vor.pipeline.validate", return_value=[]),
+            patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+        ):
+            return generate_vor(
+                spec_path=mock_spec_file,
+                discipline="ВК",
+                spec_code="АТ-РД-ВК-С-00",
+                revision="РЕВ. 01",
+                output_path=tmp_path / "ВОР.xlsx",
+                db_path=db_file,
+            )
+
+    first = _run()
+    second = _run()
+
+    from vor.db import Database
+
+    with Database(db_file) as db:
+        vors = db.list_vor_documents()
+        assert len(vors) == 1
+        assert vors[0]["id"] == second.vor_id
+        # у новой ВОР есть позиции и прослеживаемость
+        assert db.get_vor_items(second.vor_id)
+        assert len(db.get_traceability(second.vor_id)) == 2
+        # прежней ВОР и её данных больше нет
+        if first.vor_id != second.vor_id:
+            assert db.get_vor(first.vor_id) is None
+            assert db.get_vor_items(first.vor_id) == []
+            assert db.get_traceability(first.vor_id) == []
+
+
+def test_pipeline_db_save_two_specs_not_replaced(
+    tmp_path: Path, mock_work_items: list[WorkItem]
+) -> None:
+    """Разные СО не затирают ВОР друг друга."""
+    spec_a = tmp_path / "СО_А.xlsx"
+    spec_b = tmp_path / "СО_Б.xlsx"
+    spec_a.touch()
+    spec_b.touch()
+    db_file = tmp_path / "vor.db"
+
+    def _run(spec: Path, code: str) -> object:
+        with (
+            patch("vor.pipeline.parse_spec", return_value=[_spec_item()]),
+            patch("vor.pipeline.normalize_items", side_effect=lambda x: x),
+            patch("vor.pipeline.classify_items", side_effect=lambda x, d: x),
+            patch(
+                "vor.pipeline.group_items",
+                side_effect=lambda x, d: mock_work_items,
+            ),
+            patch("vor.pipeline.validate", return_value=[]),
+            patch("vor.pipeline.enrich_items", side_effect=lambda x, d: x),
+        ):
+            return generate_vor(
+                spec_path=spec,
+                discipline="ВК",
+                spec_code=code,
+                revision="РЕВ. 01",
+                output_path=tmp_path / f"ВОР-{code}.xlsx",
+                db_path=db_file,
+            )
+
+    _run(spec_a, "АТ-РД-ВК-С-01")
+    _run(spec_b, "АТ-РД-ВК-С-02")
+
+    from vor.db import Database
+
+    with Database(db_file) as db:
+        specs = {s["spec_code"] for s in db.list_specifications()}
+        assert {"АТ-РД-ВК-С-01", "АТ-РД-ВК-С-02"} <= specs
+        vors = db.list_vor_documents()
+        assert len(vors) == 2
+        assert {v["spec_code"] for v in vors} == {
+            "АТ-РД-ВК-С-01",
+            "АТ-РД-ВК-С-02",
+        }
+
+
 def test_generate_vor_saves_spec_items(
     tmp_path: Path, mock_work_items: list[WorkItem]
 ) -> None:

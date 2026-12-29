@@ -5,8 +5,9 @@
 > продолжить работу без потери контекста.
 
 **Дата:** 29.12.2026
-**Сессия:** LLM компании СОД + UI (выбор дисциплины, скрытие SharePoint/Ollama)
-**Статус:** 808 passed, 0 failed; ruff clean; main == origin/main.
+**Сессия:** LLM компании СОД + UI (выбор дисциплины, скрытие SharePoint/Ollama);
+замена ВОР при повторной генерации + скачивание файла ВОР
+**Статус:** 826 passed, 0 failed; ruff clean; main == origin/main.
 **Этап 3:** ⏳ 90% (код и тесты готовы; SharePoint в UI отключён до кредов)
 **Этап 5:** ✅ 100% (справочники всех дисциплин; состав типовой)
 **Этап 6:** ⏳ 90% (LLM компании через REST `llm_*` — `company_llm.py`; Ollama — опция CLI/REST)
@@ -21,6 +22,13 @@
 > (`ui.select` «Дисциплина СО»), кнопка SharePoint скрыта (`SHAREPOINT_ENABLED=False`),
 > подсказка про Стрим-кад (СОД), галочка Ollama скрыта — из UI всегда шаблоны.
 > Тесты: `test_company_llm.py` (9), `test_api_rest.py` (+4), `test_ui.py` (обновлены).
+>
+> Дополнительно 29.12.2026: `db.save_vor(..., replace_for_spec=True)` —
+> повторная генерация той же СО заменяет прежнюю ВОР (одна `vor_documents`
+> на спецификацию; прежние позиции/прослеживаемость/замечания удаляются),
+> вызывается из `pipeline.generate_vor`. Новый endpoint
+> `GET /api/v1/generations/{vor_id}/file` (токен; 401/404/400) отдаёт xlsx ВОР
+> для передачи в документы СОД. Тесты: `test_pipeline.py` (+2), `test_api_rest.py` (+3).
 
 ---
 

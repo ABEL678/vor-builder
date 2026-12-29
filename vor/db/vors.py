@@ -21,6 +21,8 @@ class VorsMixin:
         generator_version: str = "",
         metrics: dict[str, Any] | None = None,
         status: str = "draft",
+        *,
+        replace_for_spec: bool = False,
     ) -> int:
         """Сохранить ведомость ВОР.
 
@@ -33,6 +35,9 @@ class VorsMixin:
             generator_version: Версия генератора.
             metrics: Метрики генерации.
             status: Статус (draft / approved / sent).
+            replace_for_spec: Если True — прежние ВОР той же спецификации
+                удаляются (вместе с позициями, прослеживаемостью и
+                замечаниями), остаётся одна актуальная запись.
 
         Returns:
             ID записи в БД.
@@ -45,6 +50,50 @@ class VorsMixin:
             if isinstance(revision_date, date)
             else str(revision_date) if revision_date else None
         )
+
+        if replace_for_spec:
+            # Повторная генерация той же СО не плодит строки: сносим прежние
+            # ВОР этой спецификации в одной транзакции с вставкой новой.
+            with self._conn:
+                old_ids = [
+                    row["id"]
+                    for row in self._conn.execute(
+                        "SELECT id FROM vor_documents WHERE spec_id = ?",
+                        (spec_id,),
+                    )
+                ]
+                for old_id in old_ids:
+                    self._conn.execute(
+                        "DELETE FROM vor_feedback WHERE vor_id = ?", (old_id,)
+                    )
+                    self._conn.execute(
+                        "DELETE FROM vor_traceability WHERE vor_id = ?", (old_id,)
+                    )
+                    self._conn.execute(
+                        "DELETE FROM vor_items WHERE vor_id = ?", (old_id,)
+                    )
+                    self._conn.execute(
+                        "DELETE FROM vor_documents WHERE id = ?", (old_id,)
+                    )
+                cursor = self._conn.execute(
+                    """
+                    INSERT INTO vor_documents
+                        (spec_id, vor_code, revision, revision_date,
+                         output_file, generator_version, metrics, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        spec_id,
+                        vor_code,
+                        revision,
+                        revision_date_str,
+                        output_file,
+                        generator_version,
+                        metrics_json,
+                        status,
+                    ),
+                )
+            return cursor.lastrowid
 
         cursor = self._conn.execute(
             """

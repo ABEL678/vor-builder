@@ -27,10 +27,11 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from loguru import logger
 
 from vor.config import PROJECT_ROOT, settings
+from vor.db import Database
 from vor.exceptions import VorBuilderError
 from vor.models import Discipline
 from vor.name_generator import CompanyLLMConfig
@@ -399,3 +400,42 @@ def register_api(app: FastAPI) -> None:
             )
 
         return JSONResponse(status_code=201, content=serialize_result(result))
+
+    @app.get("/api/v1/generations/{vor_id}/file")
+    async def api_generation_file(vor_id: int, request: Request):
+        """Скачать xlsx ВОР по ID (для передачи в документы СОД)."""
+        if not is_authorized(request.headers):
+            return _unauthorized()
+        with Database(settings.db_full_path) as db:
+            vor = db.get_vor(int(vor_id))
+        if vor is None:
+            return JSONResponse(status_code=404, content={"detail": "ВОР не найдена"})
+        raw_path = vor.get("output_file") or ""
+        if not raw_path:
+            return JSONResponse(
+                status_code=404, content={"detail": "у ВОР нет файла"}
+            )
+        path = Path(raw_path)
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+        resolved = path.resolve()
+        allowed_roots = (
+            PROJECT_ROOT.resolve(),
+            (PROJECT_ROOT / "data" / "output").resolve(),
+        )
+        if not any(resolved.is_relative_to(root) for root in allowed_roots):
+            return JSONResponse(
+                status_code=400, content={"detail": "недопустимый путь файла ВОР"}
+            )
+        if not resolved.is_file():
+            return JSONResponse(
+                status_code=404, content={"detail": "файл ВОР не найден"}
+            )
+        return FileResponse(
+            resolved,
+            media_type=(
+                "application/vnd.openxmlformats-officedocument"
+                ".spreadsheetml.sheet"
+            ),
+            filename=resolved.name,
+        )
