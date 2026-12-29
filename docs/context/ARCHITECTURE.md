@@ -197,6 +197,23 @@ enricher: ПНР и «Участие в комплексном» строки е
 (`ServiceError`, `SpecNotFoundError`, `SpecSourceMissingError`,
 `SpecificationInUseError`).
 
+### 2.7. REST API-слой (`vor/api_rest.py`)
+
+**Где:** `vor/api_rest.py`; регистрируется в `app.py` на FastAPI-приложении
+NiceGUI (`register_api(app)`).
+
+**Что делает:**
+
+- `GET /api/v1/health` → `{"status": "ok"}`.
+- `POST /api/v1/generations` — СО → ВОР через существующий `pipeline.generate_vor`.
+- Аутентификация: shared-токен в заголовке (`Authorization: Bearer` /
+  `X-Vor-Token`), `hmac.compare_digest`, fail-closed 401; токен из env.
+- Сериализация генераций мьютексом (одна SQLite-запись `vor.db`).
+- Ядро и pipeline не меняет; `vor/services/*` не переписывает.
+
+**Правило:** REST-слой зависит только от `vor.pipeline`, `vor.config`,
+`vor.models`, `vor.exceptions` и `vor.services.specs` (каталог upload).
+
 ---
 
 ## 3. Поток данных

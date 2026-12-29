@@ -154,6 +154,9 @@
 
 - `SHAREPOINT_URL`, `SHAREPOINT_USERNAME`, `SHAREPOINT_PASSWORD` —
   доступ к Витрокад.
+- `APP_HOST`, `APP_PORT`, `STORAGE_SECRET` — запуск NiceGUI на сервере
+  (по умолчанию `localhost`, `8080`, `dev-secret`).
+- `VOR_BUILDER_API_TOKEN` — shared-токен REST API (пусто — API закрыт).
 - Остальные параметры — по необходимости.
 
 ---
@@ -172,7 +175,21 @@
 
     python app.py
 
-NiceGUI откроет браузер на `http://localhost:8080`.
+NiceGUI откроет браузер на `http://localhost:8080`
+(на сервере — `APP_HOST=127.0.0.1`, `APP_PORT=8080`, `STORAGE_SECRET` из `.env`).
+
+### REST API (интеграция с СОД)
+
+Служит тем же приложением `app.py` (маршруты — `vor/api_rest.py`):
+
+- `GET /api/v1/health` — health-проверка (нужен токен);
+- `POST /api/v1/generations` — СО → ВОР: `multipart/form-data` с файлом
+  `spec` (.xlsx) или `application/json` с `spec_path` в `data/input/`;
+  обязательное поле `discipline`.
+
+Аутентификация — заголовок `Authorization: Bearer <токен>` или
+`X-Vor-Token`, токен из env `VOR_BUILDER_API_TOKEN`. Подробно —
+`docs/context/API.md`; деплой на сервере — `deploy/DEPLOY.md`.
 
 ---
 

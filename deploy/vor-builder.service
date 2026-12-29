@@ -1,0 +1,20 @@
+[Unit]
+Description=Vor-builder (NiceGUI + REST API) for Stream-CAD
+After=network.target network-online.target
+Wants=network-online.target
+
+[Service]
+User=vor-builder
+Group=vor-builder
+WorkingDirectory=/opt/vor-builder
+EnvironmentFile=/opt/vor-builder/.env
+
+ExecStart=/opt/vor-builder/.venv/bin/python app.py
+
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

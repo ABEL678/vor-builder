@@ -82,6 +82,19 @@ class Settings(BaseSettings):
         le=65535,
         description="Порт NiceGUI",
     )
+    storage_secret: str = Field(
+        default="dev-secret",
+        description="Секрет NiceGUI storage (env STORAGE_SECRET)",
+    )
+
+    # --- REST API (интеграция с СОД) ---
+    vor_builder_api_token: str = Field(
+        default="",
+        description=(
+            "Shared-токен REST API (env VOR_BUILDER_API_TOKEN). "
+            "Пусто — API закрыт (401, fail-closed)"
+        ),
+    )
 
     # --- Вычисляемые пути ---
 

@@ -10,6 +10,7 @@ NiceGUI откроет браузер на http://localhost:8080.
 from loguru import logger
 from nicegui import app
 
+from vor.api_rest import register_api
 from vor.config import settings
 from vor.ui import feedback
 from vor.ui.app import ui
@@ -17,6 +18,9 @@ from vor.ui.feedback import create_feedback_tab
 from vor.ui.generation import create_generation_tab
 from vor.ui.specs import create_specs_tab
 from vor.ui.validation import create_validation_tab
+
+# REST API-слой (интеграция с СОД): /api/v1/health, /api/v1/generations
+register_api(app)
 
 
 def _on_tab_change(e) -> None:
@@ -84,9 +88,9 @@ def index():
 
 if __name__ in {"__main__", "__mp_main__"}:
     ui.run(
-        host="0.0.0.0",
-        port=8080,
+        host=settings.app_host,
+        port=settings.app_port,
         title="vor-builder",
-        storage_secret="dev-secret",
+        storage_secret=settings.storage_secret,
         reload=False,
     )

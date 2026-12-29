@@ -1,23 +1,23 @@
 # API.md — интерфейсы vor-builder
 
-> Описание интерфейсов приложения: CLI-команды и UI-экраны.
+> Описание интерфейсов приложения: CLI-команды, UI-экраны и REST API.
 > Читается после DATABASE.md.
 > Обновляется при изменении интерфейсов.
 
-**Версия:** 1.0
-**Дата:** 14.10.2026
+**Версия:** 1.1
+**Дата:** 29.12.2026 (добавлен REST API v1)
 
 ---
 
 ## 1. Общее
 
-У `vor-builder` два интерфейса:
+У `vor-builder` три интерфейса:
 
 1. **CLI** (`main.py`) — для автоматизации, тестов, скриптов.
 2. **UI** (`app.py` на NiceGUI) — основной интерфейс для инженера.
+3. **REST API** (`vor/api_rest.py`) — интеграция с СОД (Стрим-кад).
 
-Оба используют один и тот же `pipeline.py`. Разница — только в том,
-как вызывается.
+Все три используют один и тот же `pipeline.py`.
 
 ---
 
@@ -441,6 +441,61 @@ NiceGUI откроет браузер на `http://localhost:8080`.
 | LOG_LEVEL | Уровень логирования |
 | OLLAMA_HOST | Адрес Ollama (этап 2) |
 | OLLAMA_MODEL | Модель LLM (этап 2) |
+| APP_HOST | Хост NiceGUI (по умолчанию `localhost`) |
+| APP_PORT | Порт NiceGUI (по умолчанию `8080`) |
+| STORAGE_SECRET | Секрет NiceGUI storage (`dev-secret` по умолчанию) |
+| VOR_BUILDER_API_TOKEN | Shared-токен REST API (пусто — API закрыт) |
+
+---
+
+## 4а. REST API v1 (интеграция с СОД)
+
+Маршруты добавлены в то же ASGI-приложение NiceGUI (`app.py`,
+`register_api(app)` в `vor/api_rest.py`; NiceGUI 3.x строится на FastAPI).
+
+**Аутентификация** — shared-токен в заголовке: `Authorization: Bearer <token>`
+или `X-Vor-Token: <token>`. Сравнение `hmac.compare_digest`, fail-closed:
+без валидного токена — `401`. Токен — env `VOR_BUILDER_API_TOKEN`
+(пустой — API закрыт). Токен не логируется.
+
+### 4а.1. `GET /api/v1/health`
+
+```json
+200 {"status": "ok"}
+```
+
+### 4а.2. `POST /api/v1/generations` — СО → ВОР
+
+Тело — `multipart/form-data` (файл СО) или `application/json`:
+
+| Поле | Обязательно | Описание |
+|------|-------------|----------|
+| `discipline` | да | код из `Discipline` (ВК, ОВ1, …) |
+| `spec` | файл (multipart) | xlsx СО, ≤50 МБ, сохраняется в `data/input/` |
+| `spec_path` | вместо `spec` (JSON) | имя файла в `data/input/` (без обхода путей) |
+| `revision` | нет | ревизия (по умолчанию — из шапки СО) |
+| `revision_date` | нет | ISO-дата (YYYY-MM-DD) |
+| `generator_type` | нет | `template` (по умолчанию) или `hybrid` |
+
+**Ответ `201`:**
+
+```json
+{
+  "spec_id": 5,
+  "vor_id": 7,
+  "metrics": {"parsed_count": 245, "work_items_count": 87},
+  "validation_errors": [
+    {"rule_id": "GEN-001", "severity": "critical", "message": "...",
+     "work_name": "...", "source_row_ids": [12]}
+  ],
+  "output_reference": "data/output/ВОР-АТ-РД-ВК-С-00.xlsx",
+  "status": "ok"
+}
+```
+
+**Ошибки:** `400` — невалидное тело/дисциплина/файл/путь; `401` — нет
+токена; `500` — внутренняя ошибка. Генерации сериализуются мьютексом
+(одна SQLite-запись `vor.db`).
 
 ---
 
@@ -478,12 +533,11 @@ NiceGUI откроет браузер на `http://localhost:8080`.
 
 ## 6. Что НЕ делаем
 
-- ❌ Не делаем REST API (нет сервера).
-- ❌ Не делаем авторизацию пользователей (локальное приложение).
 - ❌ Не делаем экспорт в PDF (только xlsx).
 - ❌ Не делаем мобильную версию.
 - ❌ Не делаем синхронизацию с облаком.
-- ❌ Не делаем мulti-user (один пользователь).
+- ❌ Не делаем встроенную авторизацию пользователей Вор-билдера
+  (на сервере UI закрыт SSO через nginx/auth-proxy, REST — shared-токеном).
 
 ---
 
