@@ -17,6 +17,7 @@ from loguru import logger
 
 from vor.models import WorkItem
 from vor.name_generator.base import NameGenerator
+from vor.name_generator.company_llm import CompanyLLMClient
 from vor.name_generator.llm_client import (
     LLMError,
     OllamaClient,
@@ -28,14 +29,18 @@ _VERBS = ("Монтаж", "Установка", "Устройство")
 
 
 class HybridGenerator(NameGenerator):
-    """Шаблоны + локальная LLM (Ollama) для непокрытых шаблонами позиций."""
+    """Шаблоны + LLM для непокрытых шаблонами позиций.
+
+    Клиент LLM либо передаётся готовым (LLM компании из настроек СОД —
+    ``CompanyLLMClient``), либо создаётся локальный ``OllamaClient``.
+    """
 
     def __init__(
         self,
         discipline: str = "ВК",
         *,
         db_path: str | Path | None = None,
-        llm_client: OllamaClient | None = None,
+        llm_client: OllamaClient | CompanyLLMClient | None = None,
         template_generator: TemplateGenerator | None = None,
     ) -> None:
         """Инициализировать гибридный генератор.
@@ -43,7 +48,7 @@ class HybridGenerator(NameGenerator):
         Args:
             discipline: Код дисциплины.
             db_path: Путь к БД для кэша LLM (None — из settings).
-            llm_client: Готовый клиент LLM (для тестов).
+            llm_client: Готовый клиент LLM (для тестов и LLM компании).
             template_generator: Готовый шаблонный генератор (для тестов).
         """
         self.discipline = discipline

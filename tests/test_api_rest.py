@@ -281,3 +281,121 @@ def _fake_generate(**kwargs) -> PipelineResult:
         vor_id=2,
         metrics={"parsed_count": 0},
     )
+
+
+# ============================================
+# LLM КОМПАНИИ (llm_* поля)
+# ============================================
+
+
+def _capture_generate(calls: list[dict]):
+    """generate_vor-заглушка, складывающая kwargs вызова."""
+
+    def fake(**kwargs) -> PipelineResult:
+        calls.append(kwargs)
+        return _fake_generate(**kwargs)
+
+    return fake
+
+
+async def test_generation_json_llm_config_passed(
+    api_env: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """llm_* поля JSON передаются в generate_vor как CompanyLLMConfig."""
+    spec = _make_spec(api_env["upload"] / "spec.xlsx")
+    calls: list[dict] = []
+    monkeypatch.setattr(api_rest, "generate_vor", _capture_generate(calls))
+    async with _client(_make_app()) as client:
+        response = await client.post(
+            "/api/v1/generations",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+            json={
+                "discipline": "ВК",
+                "spec_path": spec.name,
+                "generator_type": "hybrid",
+                "llm_provider": "openai_compatible",
+                "llm_base_url": "https://foundation-models.api.cloud.ru/v1",
+                "llm_model": "GigaChat/GigaChat-4-708B-A41",
+                "llm_api_key": "sk-company-secret",
+            },
+        )
+    assert response.status_code == 201
+    assert calls, "generate_vor не вызван"
+    llm = calls[0]["llm_config"]
+    assert llm is not None
+    assert llm.base_url == "https://foundation-models.api.cloud.ru/v1"
+    assert llm.model == "GigaChat/GigaChat-4-708B-A41"
+    assert llm.api_key == "sk-company-secret"
+    assert "sk-company-secret" not in response.text
+
+
+async def test_generation_multipart_llm_config_passed(
+    api_env: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """llm_* поля multipart передаются в generate_vor."""
+    spec = _make_spec(api_env["tmp"] / "upload_src.xlsx")
+    calls: list[dict] = []
+    monkeypatch.setattr(api_rest, "generate_vor", _capture_generate(calls))
+    async with _client(_make_app()) as client:
+        response = await client.post(
+            "/api/v1/generations",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+            data={
+                "discipline": "ВК",
+                "generator_type": "hybrid",
+                "llm_base_url": "https://foundation-models.api.cloud.ru/v1",
+                "llm_model": "GigaChat/GigaChat-4-708B-A41",
+                "llm_api_key": "sk-company-secret",
+            },
+            files={
+                "spec": (
+                    spec.name,
+                    spec.read_bytes(),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+        )
+    assert response.status_code == 201
+    assert calls and calls[0]["llm_config"] is not None
+    assert calls[0]["llm_config"].model == "GigaChat/GigaChat-4-708B-A41"
+
+
+async def test_generation_partial_llm_fields_400(
+    api_env: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Частично переданные llm_* поля → 400 без утечки ключа."""
+    spec = _make_spec(api_env["upload"] / "spec.xlsx")
+    async with _client(_make_app()) as client:
+        response = await client.post(
+            "/api/v1/generations",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+            json={
+                "discipline": "ВК",
+                "spec_path": spec.name,
+                "llm_model": "GigaChat/GigaChat-4-708B-A41",
+                "llm_api_key": "sk-company-secret",
+            },
+        )
+    assert response.status_code == 400
+    assert "sk-company-secret" not in response.text
+
+
+async def test_generation_unsupported_llm_provider_400(
+    api_env: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Неподдерживаемый провайдер LLM → 400."""
+    spec = _make_spec(api_env["upload"] / "spec.xlsx")
+    async with _client(_make_app()) as client:
+        response = await client.post(
+            "/api/v1/generations",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+            json={
+                "discipline": "ВК",
+                "spec_path": spec.name,
+                "llm_provider": "ollama",
+                "llm_base_url": "http://localhost:11434/v1",
+                "llm_model": "qwen",
+                "llm_api_key": "k",
+            },
+        )
+    assert response.status_code == 400

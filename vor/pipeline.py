@@ -42,6 +42,8 @@ from vor.exceptions import (
 from vor.grouper import group_items
 from vor.models import ValidationError, WorkItem
 from vor.name_generator import (
+    CompanyLLMClient,
+    CompanyLLMConfig,
     HybridGenerator,
     NameGenerator,
     TemplateGenerator,
@@ -224,6 +226,8 @@ def _get_generator(
     discipline: str,
     generator_type: str,
     db_path: str | Path | None = None,
+    *,
+    llm_config: CompanyLLMConfig | None = None,
 ) -> NameGenerator:
     """Создать генератор наименований по типу.
 
@@ -231,6 +235,8 @@ def _get_generator(
         discipline: Код дисциплины (напр. "ВК").
         generator_type: "template" | "hybrid" | "fine_tuned".
         db_path: Путь к БД для кэша LLM (для hybrid).
+        llm_config: Настройки LLM компании (из СОД). Если переданы —
+            гибридный генератор использует их вместо локальной Ollama.
 
     Returns:
         Экземпляр NameGenerator.
@@ -242,7 +248,21 @@ def _get_generator(
     if generator_type == "template":
         return TemplateGenerator(discipline)
     if generator_type == "hybrid":
-        return HybridGenerator(discipline, db_path=db_path)
+        client = (
+            CompanyLLMClient(
+                base_url=llm_config.base_url,
+                api_key=llm_config.api_key,
+                model=llm_config.model,
+                db_path=db_path,
+                timeout=llm_config.timeout,
+                verify_ssl=llm_config.verify_ssl,
+            )
+            if llm_config is not None
+            else None
+        )
+        return HybridGenerator(
+            discipline, db_path=db_path, llm_client=client
+        )
     if generator_type == "fine_tuned":
         # TODO: FineTunedGenerator (этап 3)
         raise NotImplementedError("FineTunedGenerator — этап 3")
@@ -264,6 +284,7 @@ def generate_vor(
     generator_type: str = "template",
     db_path: str | Path | None = None,
     progress_cb: ProgressCallback | None = None,
+    llm_config: CompanyLLMConfig | None = None,
 ) -> PipelineResult:
     """Сгенерировать ВОР из файла спецификации оборудования.
 
@@ -393,7 +414,9 @@ def generate_vor(
     # =========================================================================
     logger.info("Шаг 5/8: Генерация наименований...")
     try:
-        generator = _get_generator(discipline, generator_type, db_path)
+        generator = _get_generator(
+            discipline, generator_type, db_path, llm_config=llm_config
+        )
     except (ValueError, NotImplementedError) as e:
         logger.error("Ошибка выбора генератора: {}", e)
         raise

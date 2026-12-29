@@ -33,6 +33,7 @@ from loguru import logger
 from vor.config import PROJECT_ROOT, settings
 from vor.exceptions import VorBuilderError
 from vor.models import Discipline
+from vor.name_generator import CompanyLLMConfig
 from vor.pipeline import PipelineResult, generate_vor
 from vor.services.specs import UPLOAD_DIR
 
@@ -146,6 +147,37 @@ class GenerationRequest:
     revision: str = ""
     revision_date: date | None = None
     generator_type: str = "template"
+    llm_config: CompanyLLMConfig | None = None
+
+
+def _parse_llm_config(raw: dict[str, str]) -> CompanyLLMConfig | None:
+    """Разобрать настройки LLM компании из полей запроса (llm_*).
+
+    Все три поля (llm_base_url, llm_model, llm_api_key) должны быть
+    переданы вместе либо отсутствовать. Ключ не попадает в текст ошибок.
+    """
+    base_url = (raw.get("llm_base_url") or "").strip()
+    model = (raw.get("llm_model") or "").strip()
+    api_key = (raw.get("llm_api_key") or "").strip()
+    if not (base_url or model or api_key):
+        return None
+    if not (base_url and model and api_key):
+        raise ValueError(
+            "LLM компании: llm_base_url, llm_model и llm_api_key "
+            "передаются только вместе"
+        )
+    provider = (raw.get("llm_provider") or "openai_compatible").strip().lower()
+    if provider != "openai_compatible":
+        raise ValueError(
+            f"LLM компании: провайдер {provider!r} не поддерживается "
+            "(доступен openai_compatible)"
+        )
+    try:
+        return CompanyLLMConfig(
+            base_url=base_url, api_key=api_key, model=model
+        )
+    except ValueError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def _validate_discipline(raw: str) -> str:
@@ -220,6 +252,7 @@ async def parse_generation_request(request: Request) -> GenerationRequest:
     revision_date_raw = ""
     generator_type_raw = ""
     spec_path_raw = ""
+    llm_raw: dict[str, str] = {}
     upload: Any = None
 
     if (
@@ -232,6 +265,15 @@ async def parse_generation_request(request: Request) -> GenerationRequest:
         revision_date_raw = str(form.get("revision_date") or "")
         generator_type_raw = str(form.get("generator_type") or "")
         spec_path_raw = str(form.get("spec_path") or "").strip()
+        llm_raw = {
+            key: str(form.get(key) or "")
+            for key in (
+                "llm_provider",
+                "llm_base_url",
+                "llm_model",
+                "llm_api_key",
+            )
+        }
         upload = form.get("spec")
     elif content_type.startswith("application/json"):
         try:
@@ -245,12 +287,22 @@ async def parse_generation_request(request: Request) -> GenerationRequest:
         revision_date_raw = str(payload.get("revision_date") or "")
         generator_type_raw = str(payload.get("generator_type") or "")
         spec_path_raw = str(payload.get("spec_path") or "").strip()
+        llm_raw = {
+            key: str(payload.get(key) or "")
+            for key in (
+                "llm_provider",
+                "llm_base_url",
+                "llm_model",
+                "llm_api_key",
+            )
+        }
     else:
         raise ValueError("ожидается multipart/form-data или JSON")
 
     discipline = _validate_discipline(discipline_raw)
     revision_date = _parse_revision_date(revision_date_raw)
     generator_type = _validate_generator_type(generator_type_raw)
+    llm_config = _parse_llm_config(llm_raw)
 
     if upload is not None and hasattr(upload, "read"):
         spec_path = await _save_upload(upload)
@@ -263,6 +315,7 @@ async def parse_generation_request(request: Request) -> GenerationRequest:
         revision=revision,
         revision_date=revision_date,
         generator_type=generator_type,
+        llm_config=llm_config,
     )
 
 
@@ -278,6 +331,7 @@ def _run_generation(
     revision: str,
     revision_date: date | None,
     generator_type: str,
+    llm_config: CompanyLLMConfig | None = None,
 ) -> PipelineResult:
     """Запустить генерацию под мьютексом (одна запись в vor.db)."""
     with _generation_lock:
@@ -288,6 +342,7 @@ def _run_generation(
             revision_date=revision_date,
             generator_type=generator_type,
             db_path=settings.db_full_path,
+            llm_config=llm_config,
         )
 
 
@@ -318,10 +373,11 @@ def register_api(app: FastAPI) -> None:
             return JSONResponse(status_code=400, content={"detail": str(exc)})
 
         logger.info(
-            "REST: генерация ВОР: дисциплина={}, файл={}, генератор={}",
+            "REST: генерация ВОР: дисциплина={}, файл={}, генератор={}, LLM={}",
             parsed.discipline,
             parsed.spec_path.name,
             parsed.generator_type,
+            parsed.llm_config is not None,
         )
         try:
             result = await asyncio.to_thread(
@@ -331,6 +387,7 @@ def register_api(app: FastAPI) -> None:
                 revision=parsed.revision,
                 revision_date=parsed.revision_date,
                 generator_type=parsed.generator_type,
+                llm_config=parsed.llm_config,
             )
         except (VorBuilderError, FileNotFoundError, ValueError) as exc:
             logger.warning("REST: ошибка генерации ВОР: {}", exc)

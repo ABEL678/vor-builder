@@ -271,9 +271,14 @@ NiceGUI (`register_api(app)`).
 
 **Этап 2 — `HybridGenerator`:**
 
-- Шаблоны + LLM (Ollama + Qwen2.5) для сложных случаев.
+- Шаблоны + LLM для сложных случаев.
+- Клиент LLM: `CompanyLLMClient` (OpenAI-совместимый endpoint компании,
+  настройки `llm_*` передаются из СОД в запросе генерации — ключ не
+  хранится на диске) или локальный `OllamaClient` (CLI/REST без `llm_*`).
 - Покрытие: 95–98%.
-- Файл: `vor/name_generator/hybrid.py`.
+- Файл: `vor/name_generator/hybrid.py`, клиент компании —
+  `vor/name_generator/company_llm.py`.
+- UI: галочка «Использовать LLM (Ollama)» скрыта — из UI всегда шаблоны.
 
 **Этап 3 — `FineTunedGenerator`:**
 
@@ -286,13 +291,16 @@ NiceGUI (`register_api(app)`).
 В `pipeline.py` генератор выбирается параметром `generator_type`
 (по умолчанию `"template"`):
 
-    def generate_vor(..., generator_type: str = "template"):
+    def generate_vor(..., generator_type: str = "template",
+                     llm_config: CompanyLLMConfig | None = None):
         ...
-        generator = _get_generator(discipline, generator_type)
+        generator = _get_generator(discipline, generator_type,
+                                   llm_config=llm_config)
 
-Фабрика `_get_generator(discipline, generator_type)`:
+Фабрика `_get_generator(discipline, generator_type, db_path, llm_config)`:
 - `"template"` → `TemplateGenerator(discipline)`;
-- `"hybrid"` → `HybridGenerator` (этап 6);
+- `"hybrid"` → `HybridGenerator` с `CompanyLLMClient` (если передан
+  `llm_config` от СОД) или с `OllamaClient` (этап 6);
 - `"fine_tuned"` → `FineTunedGenerator` (этап 7).
 
 Конфига `GENERATOR_TYPE` в `config.py` нет — тип передаётся
@@ -507,7 +515,9 @@ NiceGUI (`register_api(app)`).
 ## 11. Что НЕ делаем
 
 - ❌ Не используем Streamlit (только NiceGUI).
-- ❌ Не используем облачные LLM (только локальные).
+- ❌ Не храним креды/ключи LLM компании на диске: настройки LLM компании
+  передаются СОД в запросе генерации (`llm_*`), ключ живёт только в
+  памяти вызова.
 - ❌ Не импортируем из других проектов.
 - ❌ Не используем Celery, Redis, RabbitMQ.
 - ❌ Не используем Docker (приложение локальное).

@@ -128,7 +128,6 @@ AGGRID_COLUMN_DEFS: list[dict[str, Any]] = [
 # ============================================
 
 _aggrid: ui.aggrid | None = None
-_llm_checkbox: ui.checkbox | None = None
 _status_label: ui.label | None = None
 _spec_select: ui.select | None = None
 _header_table: ui.table | None = None
@@ -531,9 +530,11 @@ async def _rebuild_xlsx() -> None:
 
 
 def _selected_generator_type() -> str:
-    """Тип генератора по галочке «Использовать LLM (Ollama)»."""
-    if _llm_checkbox is not None and bool(_llm_checkbox.value):
-        return "hybrid"
+    """Тип генератора для запуска из UI.
+
+    Галочка «Использовать LLM (Ollama)» скрыта: LLM берётся из настроек
+    компании СОД при вызове через API (гибрид); из UI — только шаблоны.
+    """
     return "template"
 
 
@@ -552,7 +553,6 @@ def create_generation_tab() -> None:
     global _spec_select, _work_items
     global _header_table, _system_select, _last_spec
     global _delete_vor_dialog, _delete_vor_label
-    global _llm_checkbox
     # Заголовок
     ui.label("Генерация ВОР").classes("text-h5 mt-4")
 
@@ -563,8 +563,6 @@ def create_generation_tab() -> None:
     ).classes("w-1/2")
     _spec_select = spec_select
     spec_select.on_value_change(_on_spec_change)
-
-    _llm_checkbox = ui.checkbox("Использовать LLM (Ollama)", value=False)
 
     _generate_button = ui.button(
         "Сгенерировать",

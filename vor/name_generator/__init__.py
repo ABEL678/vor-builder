@@ -5,6 +5,7 @@
 """
 
 from vor.name_generator.base import NameGenerator
+from vor.name_generator.company_llm import CompanyLLMClient, CompanyLLMConfig
 from vor.name_generator.hybrid import HybridGenerator
 from vor.name_generator.llm_client import OllamaClient
 from vor.name_generator.template import TemplateGenerator
@@ -14,4 +15,6 @@ __all__ = [
     "TemplateGenerator",
     "HybridGenerator",
     "OllamaClient",
+    "CompanyLLMClient",
+    "CompanyLLMConfig",
 ]

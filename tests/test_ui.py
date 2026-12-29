@@ -266,12 +266,21 @@ def _make_str_severity_error() -> ValidationError:
 
 
 def _selects(user) -> list[ui.select]:
-    """Все ui.select страницы в порядке создания.
+    """ui.select вкладок валидации/генерации в порядке создания.
 
     Порядок (app.py: specs → val → gen → fb):
     [валидация, ВОР, СО (генерация), Система, замечания].
+    Селектор дисциплины на вкладке «Спецификации» исключён, чтобы его
+    добавление не сдвигало индексы.
     """
-    return sorted(user.find(kind=ui.select).elements, key=lambda e: e.id)
+    return sorted(
+        (
+            e
+            for e in user.find(kind=ui.select).elements
+            if e.props.get("label") != "Дисциплина СО"
+        ),
+        key=lambda e: e.id,
+    )
 
 
 async def test_app_loads(user):
@@ -296,11 +305,15 @@ async def test_specs_tab_has_table(user):
 
 
 async def test_specs_tab_has_buttons(user):
-    """Вкладка «Спецификации» содержит кнопки."""
+    """Вкладка «Спецификации» содержит кнопки и выбор дисциплины.
+
+    SharePoint (Витрокад) отключён — кнопки нет.
+    """
     await user.open("/")
     await user.should_see("Обновить")
     await user.should_see("Загрузить из файла")
-    await user.should_see("Загрузить из SharePoint")
+    await user.should_see("Дисциплина СО")
+    await user.should_not_see("Загрузить из SharePoint")
 
 
 async def test_generation_tab_exists(user):
@@ -809,6 +822,48 @@ async def test_upload_file(user, tmp_path, monkeypatch):
     fake_db.save_spec_items.assert_called_once()
 
 
+async def test_upload_file_uses_selected_discipline(user, tmp_path, monkeypatch):
+    """Выбранная в селекторе дисциплина передаётся в save_specification."""
+    fake_db = _FakeDB()
+    _patch_db(monkeypatch, fake_db)
+    monkeypatch.setattr(services_specs, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(services_specs, "parse_spec", lambda path: [dict(_SPEC)])
+    monkeypatch.setattr(
+        services_specs,
+        "parse_spec_meta",
+        lambda path: {
+            "spec_code": "СО-3",
+            "revision": "РЕВ. 01",
+            "date": "2026-10-27",
+        },
+    )
+    clear()
+
+    await user.open("/")
+    discipline_select = next(
+        e
+        for e in user.find(kind=ui.select).elements
+        if e.props.get("label") == "Дисциплина СО"
+    )
+    with user:
+        discipline_select.value = "ОВ1"
+    upload = next(iter(user.find(kind=ui.upload).elements))
+    await upload.handle_uploads(
+        [
+            ui.upload.SmallFileUpload(
+                name="СО-ОВ1.xlsx",
+                content_type="application/vnd.openxmlformats-officedocument"
+                ".spreadsheetml.sheet",
+                _data=b"x",
+            )
+        ]
+    )
+
+    await user.should_see("Загружено: 1 позиций (ОВ1)")
+    fake_db.save_specification.assert_called_once()
+    assert fake_db.save_specification.call_args.kwargs["discipline"] == "ОВ1"
+
+
 async def test_spec_items_table(user, monkeypatch):
     """«Показать позиции» заполняет таблицу позиций СО."""
     fake_db = _FakeDB()
@@ -909,8 +964,8 @@ async def test_aggrid_quick_filter_input(user, monkeypatch):
     await user.should_see("Ведомость объёмов работ (ВОР)")
 
 
-async def test_hybrid_passes_generator_type(user, tmp_path, monkeypatch):
-    """Галочка LLM включает генератор hybrid (этап 6)."""
+async def test_ui_uses_template_generator(user, tmp_path, monkeypatch):
+    """Галочка LLM скрыта — из UI всегда шаблонный генератор."""
     fake_db = _FakeDB()
     _patch_db(monkeypatch, fake_db)
     calls: list[dict] = []
@@ -926,20 +981,19 @@ async def test_hybrid_passes_generator_type(user, tmp_path, monkeypatch):
     select = _selects(user)[1]
     with user:
         select.value = "1"
-        generation._llm_checkbox.value = True
     user.find(kind=ui.button, content="Сгенерировать").click()
 
     await user.should_see("Готово: 0 позиций")
-    assert calls and calls[0]["generator_type"] == "hybrid"
+    assert calls and calls[0]["generator_type"] == "template"
 
 
 async def test_no_generator_radio(user):
-    """Радио «Генератор»/«Шаблоны» нет — LLM включается галочкой."""
+    """Радио «Генератор»/«Шаблоны» и галочка LLM нет — LLM настраивается через СОД."""
     await user.open("/")
     await user.should_not_see("Генератор")
     await user.should_not_see("Шаблоны")
     await user.should_not_see("Гибрид")
-    await user.should_see("Использовать LLM (Ollama)")
+    await user.should_not_see("Использовать LLM (Ollama)")
 
 
 async def test_validation_clears_table(user, monkeypatch):
@@ -1662,39 +1716,7 @@ async def test_load_vor_positions_room(user, monkeypatch):
     assert generation._work_items[0].room == "С.П1.01.036"
 
 
-async def test_specs_sharepoint_not_configured(user, monkeypatch):
-    """SharePoint не настроен → предупреждение, сервис не вызывается."""
-    fake_db = _FakeDB()
-    _patch_db(monkeypatch, fake_db)
-    monkeypatch.setattr(specs.sharepoint_service, "is_configured", lambda: False)
-    load_mock = MagicMock()
-    monkeypatch.setattr(specs.sharepoint_service, "load_from_sharepoint", load_mock)
-    clear()
-
+async def test_specs_sharepoint_hidden(user):
+    """Витрокад (SharePoint) отключён — кнопки загрузки нет."""
     await user.open("/")
-    user.find(kind=ui.button, content="Загрузить из SharePoint").click()
-
-    await user.should_see("SharePoint не настроен")
-    load_mock.assert_not_called()
-
-
-async def test_specs_sharepoint_loads(user, monkeypatch):
-    """SharePoint настроен → загрузка через сервис, таблица обновляется."""
-    fake_db = _FakeDB()
-    _patch_db(monkeypatch, fake_db)
-    monkeypatch.setattr(specs.sharepoint_service, "is_configured", lambda: True)
-    result = SimpleNamespace(
-        spec_ids=[1],
-        errors={},
-        downloaded=["СО-1.xlsx"],
-        skipped=[],
-    )
-    load_mock = MagicMock(return_value=result)
-    monkeypatch.setattr(specs.sharepoint_service, "load_from_sharepoint", load_mock)
-    clear()
-
-    await user.open("/")
-    user.find(kind=ui.button, content="Загрузить из SharePoint").click()
-
-    await user.should_see("Загружено из SharePoint: 1 СО")
-    load_mock.assert_called_once_with(discipline="ВК")
+    await user.should_not_see("Загрузить из SharePoint")

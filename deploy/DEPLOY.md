@@ -50,7 +50,10 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 - `VOR_BUILDER_API_TOKEN` тем же значением прописывается в СОД (`VOR_BUILDER_API_TOKEN`);
-- `SHAREPOINT_*` — при работе с Витрокад.
+- `SHAREPOINT_*` — при работе с Витрокад (опционально: в UI синхронизация
+  отключена флагом `SHAREPOINT_ENABLED = False`; СО приходят из СОД по API);
+- `OLLAMA_*` — не обязательны: LLM компании СОД передаёт в запросе
+  генерации (`llm_*`), ключ в `.env` Вор-билдера не хранится.
 
 ## 4. systemd
 

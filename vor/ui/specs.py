@@ -13,10 +13,18 @@ from typing import Any
 from nicegui import app, ui
 
 from vor.exceptions import SharePointError
+from vor.models import Discipline
 from vor.services import sharepoint as sharepoint_service
 from vor.services import specs as spec_service
 from vor.services.errors import SpecificationInUseError
 from vor.ui.state import save_selected_spec
+
+# Дисциплины, доступные при загрузке СО (из справочника Discipline).
+DISCIPLINE_OPTIONS: list[str] = [d.value for d in Discipline]
+
+# Показывать кнопку SharePoint: синхронизация Витрокад отключена владельцем
+# до появления кредов; СО загружаются файлом или приходят из Стрим-кад (СОД).
+SHAREPOINT_ENABLED: bool = False
 
 # ============================================
 # КОЛОНКИ ТАБЛИЦЫ
@@ -219,6 +227,10 @@ def _export_spec_xlsx(spec_id: int) -> None:
     ui.download(str(path), filename=path.name)
 
 
+# Глобальные элементы выбора дисциплины на вкладке «Спецификации»
+_discipline_select: ui.select | None = None
+
+
 async def _on_upload_file(e) -> None:
     """Загрузить xlsx-файл СО, распарсить и сохранить в БД.
 
@@ -236,7 +248,11 @@ async def _on_upload_file(e) -> None:
     dest = upload_dir / upload.name
     await upload.save(dest)
 
-    discipline = app.storage.user.get("selected_discipline", "ВК")
+    discipline = (
+        str(_discipline_select.value)
+        if _discipline_select is not None and _discipline_select.value
+        else "ВК"
+    )
     try:
         result = await asyncio.to_thread(
             spec_service.import_spec_file, dest, discipline=discipline
@@ -247,7 +263,9 @@ async def _on_upload_file(e) -> None:
 
     if _specs_table is not None:
         _refresh_specs(_specs_table)
-    ui.notify(f"Загружено: {result.items_count} позиций", type="positive")
+    ui.notify(
+        f"Загружено: {result.items_count} позиций ({discipline})", type="positive"
+    )
 
 
 async def _on_load_sharepoint() -> None:
@@ -309,6 +327,7 @@ def create_specs_tab() -> None:
     # Таблица (глобальная переменная для обновления)
     global _specs_table
     global _spec_items_dialog, _spec_items_card, _spec_items_table
+    global _discipline_select
     table: ui.table = ui.table(columns=[], rows=[]).props('no-data-label="Нет данных"')
     _specs_table = table
 
@@ -366,14 +385,25 @@ def create_specs_tab() -> None:
 
     # Заголовок
     ui.label("Спецификации").classes("text-h5 mt-4")
+    ui.label(
+        "СО загружаются файлом .xlsx или приходят из Стрим-кад (СОД): "
+        "в карточке проекта — «Сгенерировать ВОР». "
+        "Витрокад (SharePoint) пока отключён."
+    ).classes("text-caption text-grey-8")
 
     # Панель кнопок
-    with ui.row():
+    with ui.row().classes("items-end gap-3"):
         ui.button("Обновить", on_click=lambda: _refresh_specs(table, notify=True))
-        ui.button(
-            "Загрузить из SharePoint",
-            on_click=_on_load_sharepoint,
-        )
+        if SHAREPOINT_ENABLED:
+            ui.button(
+                "Загрузить из SharePoint",
+                on_click=_on_load_sharepoint,
+            )
+        _discipline_select = ui.select(
+            DISCIPLINE_OPTIONS,
+            value=app.storage.user.get("selected_discipline", "ВК"),
+            label="Дисциплина СО",
+        ).classes("w-40")
         ui.upload(
             label="Загрузить из файла",
             on_upload=_on_upload_file,

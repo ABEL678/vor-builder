@@ -4,13 +4,23 @@
 > каждой сессии/шага. Читается первым в новом чате. Позволяет
 > продолжить работу без потери контекста.
 
-**Дата:** 21.12.2026
-**Сессия:** Блок D — этап 6: HybridGenerator, OllamaClient, кэш LLM, UI/CLI
-**Статус:** 795 passed, 0 failed; ruff clean; main == origin/main.
-**Этап 3:** ⏳ 90% (код и тесты готовы; живая проверка ждёт креды)
+**Дата:** 29.12.2026
+**Сессия:** LLM компании СОД + UI (выбор дисциплины, скрытие SharePoint/Ollama)
+**Статус:** 808 passed, 0 failed; ruff clean; main == origin/main.
+**Этап 3:** ⏳ 90% (код и тесты готовы; SharePoint в UI отключён до кредов)
 **Этап 5:** ✅ 100% (справочники всех дисциплин; состав типовой)
-**Этап 6:** ⏳ 85% (код готов; Ollama — на машине пользователя)
+**Этап 6:** ⏳ 90% (LLM компании через REST `llm_*` — `company_llm.py`; Ollama — опция CLI/REST)
 **Этап 4:** ⏳ 50% (4.1–4.2 выполнены; 4.3–4.4 впереди)
+
+> Изменения 29.12.2026: `vor/name_generator/company_llm.py` (`CompanyLLMClient`,
+> `CompanyLLMConfig` — OpenAI-совместимый `/chat/completions`, Bearer-ключ, кэш
+> `llm_cache`, ключ не логируется и не хранится на диске); `HybridGenerator`
+> принимает клиент компании; `pipeline.generate_vor(..., llm_config=...)`;
+> REST `POST /api/v1/generations` — поля `llm_provider`/`llm_base_url`/`llm_model`/
+> `llm_api_key` (только вместе, иначе 400). UI: выбор дисциплины при загрузке СО
+> (`ui.select` «Дисциплина СО»), кнопка SharePoint скрыта (`SHAREPOINT_ENABLED=False`),
+> подсказка про Стрим-кад (СОД), галочка Ollama скрыта — из UI всегда шаблоны.
+> Тесты: `test_company_llm.py` (9), `test_api_rest.py` (+4), `test_ui.py` (обновлены).
 
 ---
 
